@@ -12,7 +12,8 @@
     "seed:users": "node --env-file=.env scripts/create-users.mjs",
     "seed:vault": "node --env-file=.env scripts/set-vault-secret.mjs",
     "seed": "npm run seed:vault && npm run seed:users",
-    "verify": "node --env-file=.env scripts/verify-setup.mjs",
+    "build:sql": "node scripts/build-sql-bundle.mjs",
+    "verify":"node --env-file=.env scripts/verify-setup.mjs",
     "dev": "npm run dev --workspace web",
     "build": "npm run build --workspace web"
   },

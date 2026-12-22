@@ -78,7 +78,9 @@ try {
   check('customer cannot set an application status', !!statusError, statusError?.message);
 
   const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-  check('anonymous visitor sees no entities', (await countRows(anon, 'entities')) === 0);
+  const { count: anonCount, error: anonError } = await anon.from('entities').select('*', { count: 'exact', head: true });
+  check('anonymous visitor sees no entities', !!anonError || anonCount === 0,
+    anonError ? 'no table access' : `${anonCount} rows`);
 
   // --- automation pattern --------------------------------------------------
   const key = `verify-${Date.now()}`;

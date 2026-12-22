@@ -1,0 +1,55 @@
+# Set up the hosted Supabase project from the dashboard
+
+No terminal and no CLI link needed. Everything runs in the **SQL Editor** of the Supabase dashboard.
+
+## 1. Create the schema and seed data
+
+1. Open the project in the Supabase dashboard, then **SQL Editor → New query**.
+2. Open [`01_schema_and_seed.sql`](01_schema_and_seed.sql), copy **all** of it, paste it and click **Run**.
+3. The query should end with "Success". It runs as one transaction, so if anything fails nothing is applied: send me the error.
+
+Run it **once**, on a new and empty project.
+
+**Ran an older copy of `01_schema_and_seed.sql` (before 22 Dec, about 20:00)?** Also run [`03_api_grants.sql`](03_api_grants.sql) once. Projects that don't auto-expose new tables need it, or every API call fails with "permission denied". The current `01` already includes it.
+
+## 2. Create the 33 demo accounts
+
+1. **SQL Editor → New query**, then paste all of [`02_demo_accounts.sql`](02_demo_accounts.sql).
+2. In the editor (not in the file), replace `CHANGE_ME` with a demo password of at least 10 characters.
+3. Click **Run**. The result table should show admin 1, partner 30, customer 2.
+
+The accounts are `admin@example.test`, `partner01..30@example.test`, `customer1@example.test` and `customer2@example.test`, all with that password. They are test accounts only.
+
+## 3. Let the automations call Edge Functions
+
+Needed from Day 3 onward. In **SQL Editor → New query**, replace the two placeholders and run:
+
+```sql
+update public.app_settings
+   set value = to_jsonb('https://YOUR_PROJECT_REF.supabase.co/functions/v1'::text)
+ where key = 'functions_base_url';
+
+select vault.create_secret('YOUR_SERVICE_ROLE_KEY', 'service_role_key',
+                           'Used by pg_net to call Edge Functions');
+```
+
+- Your project ref is in the dashboard URL: `supabase.com/dashboard/project/<ref>`.
+- The service role key is under **Project Settings → API Keys**: use the `service_role` key, or the secret key if your project only has the new keys.
+- Don't save this query with the key in it, and don't paste the key into chat.
+
+## 4. Check it
+
+- **Table Editor**: `regions` has 30 rows, `partners` has 30 rows, and `profiles` has 33 rows.
+- **Database → Extensions**: `postgis`, `pg_cron` and `pg_net` are enabled.
+- **Integrations → Cron**: the job `automation-retry` runs every 5 minutes.
+
+## 5. Connect the frontend
+
+Send me only these two public values (never the service role or secret key):
+
+- **Project URL**: `https://<ref>.supabase.co`
+- **Publishable key** (`sb_publishable_…`), or the `anon` key
+
+## Later schema changes
+
+Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.
