@@ -1,0 +1,75 @@
+# AI automation pilot
+
+Pilot platform from the *AI automation pilot: 120-hour project plan*. It imports and scores opportunity data, generates digital cases with a QR page, runs a network of 30 partners, gives each customer a private portal with proposals, and submits financing applications to a simulated provider.
+
+## Stack (as built)
+
+| Layer | Choice |
+|---|---|
+| Database, auth, files, permissions | Supabase: Postgres + PostGIS, Auth, Storage, row-level security |
+| Automations | **Supabase-native**: database triggers, pg_cron, pg_net, Edge Functions. This replaces n8n, as the plan recommends; the client still has to approve the change. |
+| Frontend | Vite + React + TypeScript, Mantine UI kit, one app with admin / partner / customer views |
+| Map | Leaflet + OpenStreetMap |
+
+## Layout
+
+```
+supabase/
+  config.jsonc          local stack config
+  migrations/           schema, RLS, storage, automation pattern, views
+  seed.sql              placeholder regions, settings, scoring rules, consent texts
+scripts/
+  generate-test-data.mjs  1,000 test records -> data/test-records.{csv,json}
+  create-users.mjs        admin + 30 partners + 2 demo customers
+  set-vault-secret.mjs    service role key into Vault (for pg_net -> Edge Functions)
+  verify-setup.mjs        access-separation and automation-pattern checks
+web/                    frontend
+data/                   generated test data (data/partners.csv overrides the placeholder partners)
+docs/open-inputs.md     client inputs still needed
+```
+
+## Local setup
+
+Requires Node 20+, Docker Desktop (running).
+
+```powershell
+npm install
+npx supabase start                # first run downloads the Docker images
+copy .env.example .env            # fill in from: npx supabase status -o env
+copy web\.env.example web\.env    # URL + anon key only
+npm run seed                      # Vault secret + 33 accounts
+npm run verify                    # 16 access and automation checks
+npm run dev                       # http://localhost:5173
+```
+
+After `npx supabase db reset`, run `npm run seed` again.
+
+Demo accounts: `admin@example.test`, `partner01@example.test` … `partner30@example.test`, `customer1@example.test`, `customer2@example.test`. They all use `DEMO_PASSWORD` from your `.env`, for test environments only.
+
+Local tools: Studio <http://127.0.0.1:54323>, Mailpit (captured emails) <http://127.0.0.1:54324>.
+
+## Access model
+
+Roles live in `auth.users.app_metadata.role`. Only the service role can set it, and it is mirrored into `profiles.role`. Row-level security policies enforce access:
+
+- **admin** sees and changes everything.
+- **partner** sees its own partner record; the entities, sub-units and opportunities in its region; and its own cases, inquiries, tasks and customer cases.
+- **customer** sees only its own customer cases and the proposals, documents, consents and finance applications under them. It cannot set an application status or change its own role.
+- **anonymous** sees nothing. The public QR page will use a dedicated function exposing only the approved fields (Day 5).
+
+## Automation pattern
+
+Every automation (AUT-01 … AUT-10) goes through `automation.run(automation, event_key, payload)`, which writes one row to `public.automation_runs`:
+
+- **Logging**: status, attempts, payload, result and last error per run.
+- **Duplicate prevention**: `(automation, event_key)` is unique, so a repeated event is skipped.
+- **Retry**: the `automation-retry` pg_cron job runs every 5 minutes with back-off. After 3 retries the run is marked `dead` and an admin task is created.
+- **Handlers**: registered in `automation.handlers`. Kind `sql` is a database function. Kind `http` is an Edge Function called through pg_net, which reports back through `public.automation_report(...)`.
+
+## Status
+
+| Day | Deliverable | State |
+|---|---|---|
+| 1 | Project plan | done |
+| 2 | Environment, data model, login, roles, RLS, automation pattern, test data, 30 partners | done locally; the hosted Supabase project, email domain and Git remote wait for client accounts |
+| 3 | CSV/JSON import (AUT-01) | next |

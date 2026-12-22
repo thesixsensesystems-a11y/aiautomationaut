@@ -1,0 +1,18 @@
+# Client inputs still needed
+
+These inputs were due before Day 2. Placeholders are in place so the build can continue; each row says where to swap in the real input.
+
+| Input | Placeholder now | Where to replace it |
+|---|---|---|
+| Business description (entity, sub-unit, opportunity, proposal) | Generic model | `supabase/migrations/*_domain_model.sql` |
+| Sample data files, field definitions, duplicate rule | Fixed column template; duplicate rule = same `external_ref` | `scripts/generate-test-data.mjs`, import (Day 3) |
+| Scoring criteria, weights, threshold | 4 criteria; threshold 60 | `supabase/seed.sql` (`scoring_rules`, `opportunity_threshold`) |
+| Pricing and value formulas | None | Day 8 |
+| 30 partners: name, email, region | `partner01..30@example.test`, one per grid region | `data/partners.csv` (`name,email,region_code`) |
+| Partner region polygons | 6 x 5 grid over a placeholder area (lon 4.0–6.8, lat 51.5–53.2) | `supabase/seed.sql`; keep `BBOX` in the generator in step |
+| Financing fields, required documents, mock statuses | `finance_applications.status` is free text | Day 9 |
+| Consent texts approved by legal | "PLACEHOLDER" v1 texts | `supabase/seed.sql` (`consent_texts`) |
+| Fields allowed on the public QR page | None exposed yet | Day 5 |
+| Logo, colours, domain | Mantine defaults | `web/src/main.tsx` theme |
+| Client-owned accounts: Supabase, frontend hosting, email provider, DNS, code repository, AI API | Local only | Deploy and link (`npx supabase link`) |
+| Approval to replace n8n with Supabase-native automation | Assumed approved | Confirm in writing |

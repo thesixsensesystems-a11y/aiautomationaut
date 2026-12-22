@@ -1,0 +1,25 @@
+{
+  "name": "ai-automation-pilot",
+  "private": true,
+  "type": "module",
+  "workspaces": ["web"],
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:status": "supabase status",
+    "data:generate": "node scripts/generate-test-data.mjs",
+    "seed:users": "node --env-file=.env scripts/create-users.mjs",
+    "seed:vault": "node --env-file=.env scripts/set-vault-secret.mjs",
+    "seed": "npm run seed:vault && npm run seed:users",
+    "verify": "node --env-file=.env scripts/verify-setup.mjs",
+    "dev": "npm run dev --workspace web",
+    "build": "npm run build --workspace web"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "^9.0.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "postgres": "^3.4.0",
+    "supabase": "^3.7.0"
+  }
+}
