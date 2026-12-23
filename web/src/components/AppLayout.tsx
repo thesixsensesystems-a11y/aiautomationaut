@@ -6,6 +6,7 @@ import type { AppRole } from '../lib/supabase';
 const NAV: Record<AppRole, { to: string; label: string }[]> = {
   admin: [
     { to: '/admin', label: 'Dashboard' },
+    { to: '/admin/import', label: 'Import' },
     { to: '/admin/map', label: 'Opportunity map' },
   ],
   partner: [{ to: '/partner', label: 'My region' }],

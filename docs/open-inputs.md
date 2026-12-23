@@ -5,7 +5,7 @@ These inputs were due before Day 2. Placeholders are in place so the build can c
 | Input | Placeholder now | Where to replace it |
 |---|---|---|
 | Business description (entity, sub-unit, opportunity, proposal) | Generic model | `supabase/migrations/*_domain_model.sql` |
-| Sample data files, field definitions, duplicate rule | Fixed column template; duplicate rule = same `external_ref` | `scripts/generate-test-data.mjs`, import (Day 3) |
+| Sample data files, field definitions, duplicate rule | Fixed column template; duplicate rule = same `external_ref` | `supabase/functions/import-records/rows.ts` (columns, validation), `import_apply` in `supabase/migrations/*_import.sql` (duplicate rule), `scripts/generate-test-data.mjs` |
 | Scoring criteria, weights, threshold | 4 criteria; threshold 60 | `supabase/seed.sql` (`scoring_rules`, `opportunity_threshold`) |
 | Pricing and value formulas | None | Day 8 |
 | 30 partners: name, email, region | `partner01..30@example.test`, one per grid region | `data/partners.csv` (`name,email,region_code`) |

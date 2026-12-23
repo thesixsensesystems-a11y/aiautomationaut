@@ -50,6 +50,16 @@ Send me only these two public values (never the service role or secret key):
 - **Project URL**: `https://<ref>.supabase.co`
 - **Publishable key** (`sb_publishable_…`), or the `anon` key
 
+## 6. Turn on the import (Day 3)
+
+1. **Only if `01` was run before 23 Dec:** run [`04_import.sql`](04_import.sql) once in the SQL Editor. The current `01` already includes it.
+2. Do step 3 above if you haven't yet.
+3. **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `import-records`, add the two files from [`supabase/functions/import-records`](../supabase/functions/import-records) (`index.ts` and `rows.ts`), and deploy.
+4. In the function's settings, turn **Verify JWT** off. The function does its own, stricter check: it accepts only the project's secret keys.
+5. Sign in as admin, open **Import** and upload `data/test-records.csv`. Expected: 1000 rows, 970 created, 20 duplicate, 10 rejected.
+
+If the batch shows "failed", **View errors** gives the reason. A batch that stays on "uploaded" means the function was not reached: check its name and the URL from step 3.
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

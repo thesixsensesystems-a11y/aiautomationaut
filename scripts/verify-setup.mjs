@@ -55,11 +55,13 @@ try {
   // --- partners ------------------------------------------------------------
   const partner01 = await signIn('partner01@example.test');
   check('partner sees only its own partner record', (await countRows(partner01, 'partners')) === 1);
-  check('partner sees entities in its region', (await countRows(partner01, 'entities')) === 1);
+  const [{ n: inRegion }] = await sql`select count(*)::int as n from entities where region_id = ${p01.region_id}`;
+  check('partner sees exactly the entities in its region', (await countRows(partner01, 'entities')) === inRegion);
   check('partner sees its customer cases', (await countRows(partner01, 'customer_cases')) === 2);
 
   const partner02 = await signIn('partner02@example.test');
-  check('other partner sees none of that region', (await countRows(partner02, 'entities')) === 0
+  const { data: foreign } = await partner02.from('entities').select('id').eq('region_id', p01.region_id);
+  check('other partner sees none of that region', foreign.length === 0
     && (await countRows(partner02, 'customer_cases')) === 0);
 
   // --- customers -----------------------------------------------------------

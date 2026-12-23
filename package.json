@@ -13,7 +13,8 @@
     "seed:vault": "node --env-file=.env scripts/set-vault-secret.mjs",
     "seed": "npm run seed:vault && npm run seed:users",
     "build:sql": "node scripts/build-sql-bundle.mjs",
-    "verify":"node --env-file=.env scripts/verify-setup.mjs",
+    "verify": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-setup.mjs",
+    "verify:import": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-import.mjs",
     "dev": "npm run dev --workspace web",
     "build": "npm run build --workspace web"
   },

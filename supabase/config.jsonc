@@ -466,6 +466,11 @@
     // },
   },
 
+  "functions": {
+    // Called by pg_net with a secret key; the function checks the key itself.
+    "import-records": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

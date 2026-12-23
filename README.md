@@ -17,12 +17,14 @@ Pilot platform from the *AI automation pilot: 120-hour project plan*. It imports
 supabase/
   config.jsonc          local stack config
   migrations/           schema, RLS, storage, automation pattern, views
+  functions/            Edge Functions (import-records = AUT-01)
   seed.sql              placeholder regions, settings, scoring rules, consent texts
 scripts/
   generate-test-data.mjs  1,000 test records -> data/test-records.{csv,json}
   create-users.mjs        admin + 30 partners + 2 demo customers
   set-vault-secret.mjs    service role key into Vault (for pg_net -> Edge Functions)
   verify-setup.mjs        access-separation and automation-pattern checks
+  verify-import.mjs       import checks (AUT-01)
 web/                    frontend
 data/                   generated test data (data/partners.csv overrides the placeholder partners)
 docs/open-inputs.md     client inputs still needed
@@ -39,6 +41,7 @@ copy .env.example .env            # fill in from: npx supabase status -o env
 copy web\.env.example web\.env    # URL + anon key only
 npm run seed                      # Vault secret + 33 accounts
 npm run verify                    # 16 access and automation checks
+npm run verify:import             # 25 import checks
 npm run dev                       # http://localhost:5173
 ```
 
@@ -66,10 +69,24 @@ Every automation (AUT-01 … AUT-10) goes through `automation.run(automation, ev
 - **Retry**: the `automation-retry` pg_cron job runs every 5 minutes with back-off. After 3 retries the run is marked `dead` and an admin task is created.
 - **Handlers**: registered in `automation.handlers`. Kind `sql` is a database function. Kind `http` is an Edge Function called through pg_net, which reports back through `public.automation_report(...)`.
 
+## Import (AUT-01)
+
+Admin > Import takes a `.csv` or `.json` file (max 20,000 records) with the columns of `data/test-records.csv`. The import runs in the background:
+
+- **Validation**: a row with a missing or impossible value is rejected with a reason; the other rows still go in. A file that cannot be read is refused as a whole.
+- **Duplicates** (placeholder rule): an entity is one `external_ref`, a sub-unit one `external_ref` + `subunit_ref`. Within a file the last row wins.
+- **Re-import**: existing records are updated, never duplicated. Empty optional cells keep the stored value.
+- **Region**: set from the coordinates. Entities outside every region are imported and counted under "No region".
+
+Columns and validation rules are in `supabase/functions/import-records/rows.ts`.
+
+The verify scripts use `.env`, overridden by `.env.local` if that file exists.
+
 ## Status
 
 | Day | Deliverable | State |
 |---|---|---|
 | 1 | Project plan | done |
 | 2 | Environment, data model, login, roles, RLS, automation pattern, test data, 30 partners | done locally; the hosted Supabase project, email domain and Git remote wait for client accounts |
-| 3 | CSV/JSON import (AUT-01) | next |
+| 3 | CSV/JSON import (AUT-01) | done locally with placeholder columns and duplicate rule; hosted setup in `deploy/README.md` |
+| 4 | Map filters, scoring (AUT-02), ranked opportunity list | next |

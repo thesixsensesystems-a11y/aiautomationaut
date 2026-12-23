@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AppLayout } from './components/AppLayout';
 import type { AppRole } from './lib/supabase';
 import { AdminHome } from './pages/admin/AdminHome';
+import { AdminImport } from './pages/admin/AdminImport';
 import { AdminMap } from './pages/admin/AdminMap';
 import { CustomerHome } from './pages/customer/CustomerHome';
 import { Login } from './pages/Login';
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route element={<RequireRole role="admin"><AppLayout /></RequireRole>}>
             <Route path="/admin" element={<AdminHome />} />
+            <Route path="/admin/import" element={<AdminImport />} />
             <Route path="/admin/map" element={<AdminMap />} />
           </Route>
           <Route element={<RequireRole role="partner"><AppLayout /></RequireRole>}>
