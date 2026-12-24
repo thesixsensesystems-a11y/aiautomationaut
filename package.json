@@ -15,6 +15,8 @@
     "build:sql": "node scripts/build-sql-bundle.mjs",
     "verify": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-setup.mjs",
     "verify:import": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-import.mjs",
+    "verify:scoring": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-scoring.mjs",
+    "verify:all": "npm run verify && npm run verify:import && npm run verify:scoring",
     "dev": "npm run dev --workspace web",
     "build": "npm run build --workspace web"
   },

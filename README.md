@@ -80,7 +80,13 @@ Admin > Import takes a `.csv` or `.json` file (max 20,000 records) with the colu
 
 Columns and validation rules are in `supabase/functions/import-records/rows.ts`.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists.
+## Scoring (AUT-02)
+
+Every entity gets a score from 0 to 100 in `opportunities`, rescored automatically after imports, sub-unit changes, rule changes and threshold changes. Each rule in `scoring_rules` turns one value into 0–100 points; the score is the weighted average, and `opportunity_threshold` decides what counts as an opportunity. Missing values score 0 points and are flagged in the breakdown. How each rule type, source and aggregation works is documented at the top of `supabase/migrations/20261224100000_scoring.sql`.
+
+Admin > Opportunities and the partner home page show the ranked list next to the map, with filters for region, minimum score, opportunities only and name. RLS applies, so a partner sees and ranks only its own region.
+
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import and scoring checks.
 
 ## Status
 
@@ -89,4 +95,5 @@ The verify scripts use `.env`, overridden by `.env.local` if that file exists.
 | 1 | Project plan | done |
 | 2 | Environment, data model, login, roles, RLS, automation pattern, test data, 30 partners | done locally; the hosted Supabase project, email domain and Git remote wait for client accounts |
 | 3 | CSV/JSON import (AUT-01) | done locally with placeholder columns and duplicate rule; hosted setup in `deploy/README.md` |
-| 4 | Map filters, scoring (AUT-02), ranked opportunity list | next |
+| 4 | Map filters, scoring (AUT-02), ranked opportunity list | built with placeholder rules; hosted setup in `deploy/README.md` step 7 |
+| 5 | Digital case, QR page (AUT-03), inquiry assignment (AUT-04) | next |

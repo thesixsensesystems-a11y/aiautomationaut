@@ -46,13 +46,14 @@ insert into public.app_settings (key, value, description) values
   ('escalate_after_days', '7', 'Days before an open task is escalated to admin (AUT-09)');
 
 -- ---------------------------------------------------------------------------
--- Placeholder scoring rules (weights sum to 1.0)
+-- Placeholder scoring rules (weights sum to 1.0). Config keys are explained
+-- at the top of supabase/migrations/*_scoring.sql.
 -- ---------------------------------------------------------------------------
 insert into public.scoring_rules (criterion, weight, config) values
-  ('area_m2',            0.35, '{"type": "linear", "min": 100, "max": 5000}'),
-  ('annual_consumption', 0.35, '{"type": "linear", "min": 10000, "max": 500000}'),
-  ('building_year',      0.15, '{"type": "linear_inverse", "min": 1950, "max": 2020}'),
-  ('energy_label',       0.15, '{"type": "map", "values": {"A": 0, "B": 20, "C": 40, "D": 60, "E": 80, "F": 90, "G": 100}}');
+  ('area_m2',            0.35, '{"type": "linear", "min": 100, "max": 5000, "source": "subunits", "aggregate": "sum"}'),
+  ('annual_consumption', 0.35, '{"type": "linear", "min": 10000, "max": 500000, "source": "subunits", "aggregate": "sum"}'),
+  ('building_year',      0.15, '{"type": "linear_inverse", "min": 1950, "max": 2020, "source": "entity"}'),
+  ('energy_label',       0.15, '{"type": "map", "values": {"A": 0, "B": 20, "C": 40, "D": 60, "E": 80, "F": 90, "G": 100}, "source": "subunits", "aggregate": "max"}');
 
 -- ---------------------------------------------------------------------------
 -- Placeholder consent text (replace with the legally approved version)

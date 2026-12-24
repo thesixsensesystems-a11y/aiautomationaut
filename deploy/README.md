@@ -60,6 +60,14 @@ Send me only these two public values (never the service role or secret key):
 
 If the batch shows "failed", **View errors** gives the reason. A batch that stays on "uploaded" means the function was not reached: check its name and the URL from step 3.
 
+## 7. Turn on scoring and the ranked list (Day 4)
+
+1. **Only if `01` was run before 24 Dec:** run [`05_scoring.sql`](05_scoring.sql) once in the SQL Editor ("Run without RLS" if asked). The current `01` already includes it.
+2. It scores any entities already imported, and from then on every import, sub-unit change, rule change and threshold change rescores automatically.
+3. Sign in as admin and open **Opportunities**. You should see a ranked list next to the map, with filters for region, minimum score and opportunities only. Click a row or a point to see its score per criterion. A partner sees only its own region.
+
+Scoring rules live in the `scoring_rules` table (Table Editor). Each rule's `config` says how its points are computed; see the top of [`supabase/migrations/20261224100000_scoring.sql`](../supabase/migrations/20261224100000_scoring.sql). The threshold is `opportunity_threshold` in `app_settings`. Changing either rescores every entity at once.
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

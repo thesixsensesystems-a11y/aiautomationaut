@@ -1,7 +1,7 @@
 import { SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { CountCard } from '../../components/CountCard';
-import { OpportunityMap } from '../../components/OpportunityMap';
+import { OpportunityExplorer } from '../../components/opportunities/OpportunityExplorer';
 import { supabase } from '../../lib/supabase';
 
 interface PartnerRecord {
@@ -31,7 +31,8 @@ export function PartnerHome() {
         <CountCard table="inquiries" label="My inquiries" />
         <CountCard table="tasks" label="My tasks" />
       </SimpleGrid>
-      <OpportunityMap height={450} />
+      <Title order={3} mt="md">Opportunities in my region</Title>
+      <OpportunityExplorer showRegionFilter={false} regionRank />
     </Stack>
   );
 }
