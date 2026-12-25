@@ -12,7 +12,7 @@ These inputs were due before Day 2. Placeholders are in place so the build can c
 | Partner region polygons | 6 x 5 grid over a placeholder area (lon 4.0–6.8, lat 51.5–53.2) | `supabase/seed.sql`; keep `BBOX` in the generator in step |
 | Financing fields, required documents, mock statuses | `finance_applications.status` is free text | Day 9 |
 | Consent texts approved by legal | "PLACEHOLDER" v1 texts | `supabase/seed.sql` (`consent_texts`) |
-| Fields allowed on the public QR page | None exposed yet | Day 5 |
-| Logo, colours, domain | Mantine defaults | `web/src/main.tsx` theme |
+| Fields allowed on the public QR page | Name, municipality, region, number of units (no address, score or partner) | `public_case_fields` row in `app_settings`; allowed values listed in its description |
+| Logo, colours, domain | Mantine defaults; QR codes point to `http://localhost:5173` | `web/src/main.tsx` theme; `public_site_url` in `app_settings`, then Admin > Cases > Regenerate QR codes |
 | Client-owned accounts: Supabase, frontend hosting, email provider, DNS, code repository, AI API | Local only | Deploy and link (`npx supabase link`) |
 | Approval to replace n8n with Supabase-native automation | Assumed approved | Confirm in writing |

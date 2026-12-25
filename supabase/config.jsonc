@@ -468,7 +468,8 @@
 
   "functions": {
     // Called by pg_net with a secret key; the function checks the key itself.
-    "import-records": { "verify_jwt": false }
+    "import-records": { "verify_jwt": false },
+    "case-qr": { "verify_jwt": false }
   },
 
   "analytics": {

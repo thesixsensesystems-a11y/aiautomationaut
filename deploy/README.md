@@ -68,6 +68,20 @@ If the batch shows "failed", **View errors** gives the reason. A batch that stay
 
 Scoring rules live in the `scoring_rules` table (Table Editor). Each rule's `config` says how its points are computed; see the top of [`supabase/migrations/20261224100000_scoring.sql`](../supabase/migrations/20261224100000_scoring.sql). The threshold is `opportunity_threshold` in `app_settings`. Changing either rescores every entity at once.
 
+## 8. Turn on digital cases, QR codes and inquiries (Day 5)
+
+1. **Only if `01` was run before 25 Dec:** run [`06_cases_inquiries.sql`](06_cases_inquiries.sql) once in the SQL Editor ("Run without RLS" if asked). The current `01` already includes it. It creates cases for any opportunities that already exist.
+2. Do step 3 above if you haven't yet: the QR codes need `functions_base_url` and the `service_role_key` vault secret.
+3. **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `case-qr`, paste [`supabase/functions/case-qr/index.ts`](../supabase/functions/case-qr/index.ts) (one file), deploy, and turn **Verify JWT** off in its settings.
+4. Tell the QR codes where the frontend lives. Until the frontend is hosted, leave the local address; later run:
+   ```sql
+   update public.app_settings set value = '"https://YOUR-FRONTEND-ADDRESS"' where key = 'public_site_url';
+   ```
+   then Admin → Cases → **Regenerate QR codes**.
+5. Check: Admin → **Cases** lists a case per opportunity with its QR code. Open a case page, send an inquiry, and see it under Admin → **Inquiries** with the region's partner; that partner sees it under **My inquiries**.
+
+QR runs that cannot reach the function are retried three times and then show up as an admin task, so do step 3 before importing many records. The fields on the public page are the `public_case_fields` row in `app_settings` (Table Editor).
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

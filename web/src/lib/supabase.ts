@@ -9,6 +9,12 @@ if (!url || !anonKey) {
 
 export const supabase = createClient(url, anonKey);
 
+/** Public address of a QR code image (the qr-codes bucket is public). */
+export const qrUrl = (path: string) => supabase.storage.from('qr-codes').getPublicUrl(path).data.publicUrl;
+
+/** The public page a case's QR code opens. */
+export const casePageUrl = (slug: string) => `${window.location.origin}/c/${slug}`;
+
 export type AppRole = 'admin' | 'partner' | 'customer';
 
 export interface Profile {

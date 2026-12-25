@@ -58,7 +58,7 @@ Roles live in `auth.users.app_metadata.role`. Only the service role can set it, 
 - **admin** sees and changes everything.
 - **partner** sees its own partner record; the entities, sub-units and opportunities in its region; and its own cases, inquiries, tasks and customer cases.
 - **customer** sees only its own customer cases and the proposals, documents, consents and finance applications under them. It cannot set an application status or change its own role.
-- **anonymous** sees nothing. The public QR page will use a dedicated function exposing only the approved fields (Day 5).
+- **anonymous** has no table access. The public case page and the inquiry form go through three functions: `get_public_case` (only the fields in `public_case_fields`), `get_consent_text` and `submit_inquiry` (validated input, duplicate and rate limits).
 
 ## Automation pattern
 
@@ -86,7 +86,25 @@ Every entity gets a score from 0 to 100 in `opportunities`, rescored automatical
 
 Admin > Opportunities and the partner home page show the ranked list next to the map, with filters for region, minimum score, opportunities only and name. RLS applies, so a partner sees and ranks only its own region.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import and scoring checks.
+## Digital cases and QR pages (AUT-03)
+
+When an entity becomes an opportunity it gets a case automatically: a case number (`CASE-000001`, best score first), a random public slug and the partner of its region. A case is never removed when the score drops later. The `case-qr` Edge Function (AUT-03-QR) then draws a QR code that opens `<public_site_url>/c/<slug>` and stores it as an SVG in the public `qr-codes` bucket.
+
+- Admin > Cases lists every case with its QR code (click to download) and page link. **Regenerate QR codes** redraws them all, for example after `public_site_url` changes.
+- `generate_case(entity_id)` lets an admin create a case for an entity below the threshold.
+- The public page shows only the fields listed in the `public_case_fields` setting (placeholder: name, municipality, region, number of units) plus an inquiry form.
+
+## Inquiry assignment (AUT-04)
+
+Inquiries come from the case page (`/c/<slug>`) or the website form (`/inquiry`, where the visitor picks a location on the map). Each new inquiry is assigned automatically:
+
+1. From a case page: to the case's partner.
+2. Otherwise: to the partner of the region that contains the location (PostGIS), the one with the fewest open inquiries if a region has several.
+3. The partner gets a follow-up task due after `inquiry_due_hours` (48). An inquiry outside every region, or without a location, stays unassigned and becomes an admin task.
+
+The form records which consent text version was accepted. The same email sending the same form within 10 minutes is kept once; more than 5 inquiries per email per hour are refused. Admin > Inquiries shows all of them; partners see their own under My cases and My inquiries.
+
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring and case/inquiry checks.
 
 ## Status
 
@@ -96,4 +114,5 @@ The verify scripts use `.env`, overridden by `.env.local` if that file exists. `
 | 2 | Environment, data model, login, roles, RLS, automation pattern, test data, 30 partners | done locally; the hosted Supabase project, email domain and Git remote wait for client accounts |
 | 3 | CSV/JSON import (AUT-01) | done locally with placeholder columns and duplicate rule; hosted setup in `deploy/README.md` |
 | 4 | Map filters, scoring (AUT-02), ranked opportunity list | built with placeholder rules; hosted setup in `deploy/README.md` step 7 |
-| 5 | Digital case, QR page (AUT-03), inquiry assignment (AUT-04) | next |
+| 5 | Digital case, QR page (AUT-03), inquiry assignment (AUT-04) | built, not yet tested (local Docker down); hosted setup in `deploy/README.md` step 8 |
+| 6 | Partner portal | next |
