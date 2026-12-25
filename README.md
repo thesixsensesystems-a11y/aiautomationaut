@@ -78,7 +78,7 @@ Admin > Import takes a `.csv` or `.json` file (max 20,000 records) with the colu
 - **Re-import**: existing records are updated, never duplicated. Empty optional cells keep the stored value.
 - **Region**: set from the coordinates. Entities outside every region are imported and counted under "No region".
 
-Columns and validation rules are in `supabase/functions/import-records/rows.ts`.
+Columns and validation rules are in the parsing part of `supabase/functions/import-records/index.ts`.
 
 ## Scoring (AUT-02)
 

@@ -18,15 +18,27 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 
 // The platform's JWT check is off (config.jsonc): it would let any signed-in
-// user through and refuses the new sb_secret_ keys. Only secret keys pass here.
-function isServiceCall(req: Request): boolean {
+// user through and refuses the new sb_secret_ keys. Only service keys pass here.
+async function isServiceCall(req: Request): Promise<boolean> {
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return false;
   const keys = [serviceKey];
   try {
     keys.push(...Object.values(JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}')) as string[]);
   } catch { /* not set on this platform version */ }
-  return keys.includes(token);
+  if (keys.includes(token)) return true;
+  // A legacy JWT service key may differ from the key this platform injects:
+  // accept it only if it claims service_role and Auth's admin API takes it.
+  try {
+    const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (claims.role !== 'service_role') return false;
+    const res = await fetch(`${url}/auth/v1/admin/users?per_page=1`,
+      { headers: { apikey: token, Authorization: `Bearer ${token}` } });
+    await res.body?.cancel();
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function report(runId: string, ok: boolean, result: unknown, error: string | null) {
@@ -86,7 +98,7 @@ async function drawAll(payload: { all?: boolean; case_ids?: string[] }) {
 }
 
 Deno.serve(async (req) => {
-  if (!isServiceCall(req)) return Response.json({ error: 'Forbidden' }, { status: 403 });
+  if (!(await isServiceCall(req))) return Response.json({ error: 'Forbidden' }, { status: 403 });
 
   const { run_id: runId } = await req.json().catch(() => ({}));
   if (!runId) return Response.json({ error: 'run_id is required' }, { status: 400 });

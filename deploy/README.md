@@ -54,7 +54,7 @@ Send me only these two public values (never the service role or secret key):
 
 1. **Only if `01` was run before 23 Dec:** run [`04_import.sql`](04_import.sql) once in the SQL Editor. The current `01` already includes it.
 2. Do step 3 above if you haven't yet.
-3. **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `import-records`, add the two files from [`supabase/functions/import-records`](../supabase/functions/import-records) (`index.ts` and `rows.ts`), and deploy.
+3. **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `import-records` (the editor pre-fills a random name: replace it), replace the sample `index.ts` with [`supabase/functions/import-records/index.ts`](../supabase/functions/import-records/index.ts) (one file), and deploy.
 4. In the function's settings, turn **Verify JWT** off. The function does its own, stricter check: it accepts only the project's secret keys.
 5. Sign in as admin, open **Import** and upload `data/test-records.csv`. Expected: 1000 rows, 970 created, 20 duplicate, 10 rejected.
 
@@ -81,6 +81,10 @@ Scoring rules live in the `scoring_rules` table (Table Editor). Each rule's `con
 5. Check: Admin → **Cases** lists a case per opportunity with its QR code. Open a case page, send an inquiry, and see it under Admin → **Inquiries** with the region's partner; that partner sees it under **My inquiries**.
 
 QR runs that cannot reach the function are retried three times and then show up as an admin task, so do step 3 before importing many records. The fields on the public page are the `public_case_fields` row in `app_settings` (Table Editor).
+
+## 9. Fix: missing values scored as full points (25 Dec)
+
+**Only if `01` was run before this fix:** run [`07_fix_missing_scores.sql`](07_fix_missing_scores.sql) once in the SQL Editor ("Run without RLS" if asked). It corrects the scoring formula, rescores every entity, and removes the cases that the wrong scores created (only untouched cases of entities that are not opportunities).
 
 ## Later schema changes
 
