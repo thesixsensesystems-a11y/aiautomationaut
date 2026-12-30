@@ -125,6 +125,18 @@ Nothing to deploy outside the SQL Editor for this step: documents use the privat
    - **Settings**: branding, site address (then **Regenerate QR codes**), public QR fields, email (simulated), financing average, import rule, users per unit.
 4. A partner's **sign-in** email is changed in Authentication → Users; the Partners page changes the contact email.
 
+## 14. Turn on financing with the Mock Provider (Day 9)
+
+1. Run [`12_finance.sql`](12_finance.sql) once in the SQL Editor (after `11`). It also creates the webhook secret in Vault (`finance_webhook_secret`); nothing to copy.
+2. **Edge Functions → Deploy a new function → Via Editor**, twice, as in step 6:
+   - name `mock-provider`, code [`supabase/functions/mock-provider/index.ts`](../supabase/functions/mock-provider/index.ts)
+   - name `finance-webhook`, code [`supabase/functions/finance-webhook/index.ts`](../supabase/functions/finance-webhook/index.ts)
+3. Turn **Verify JWT** off for both. `mock-provider` checks for the secret key itself; `finance-webhook` checks the provider's signature.
+4. Check as a customer: open a case → **Financing** → request 100,000 → tick the consent → **Submit**. Within seconds: "Documents missing" (quote and proof of income). Upload both under **Documents**, **Submit again** → "Approved (simulation)". An amount above 300,000 → "Declined (simulation)".
+5. Check as admin: **Financing** lists every application; open one to simulate another provider status.
+
+If an application stays on "Submitted", the provider was not reached: check the function names, and step 3 (`functions_base_url`, `service_role_key`).
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

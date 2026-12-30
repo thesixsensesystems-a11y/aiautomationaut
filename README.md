@@ -156,7 +156,23 @@ The values are **placeholders** in the `pricing` setting (Admin > Pricing) until
 
 **Consents**: each customer sees its consents (registration, proposal acceptance) with text version and time.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal and proposal checks.
+## Financing with the Mock Provider (Day 9, AUT-07, AUT-08)
+
+Financing is a **simulation**: the Mock Provider answers with test rules, and the platform never makes a credit decision.
+
+**The application**: each customer case (one user and one unit) has one open application: self-funding or financing, the requested amount (within the `financing` limits; the accepted proposal's price or the 100,000 ILS average is only a suggestion), a note, the required documents and the financing consent. Written only through RPCs (`save_`, `submit_`, `cancel_finance_application`), so nobody can set a status directly.
+
+**Statuses**: draft → submitted → under review → approved in simulation / declined in simulation; documents missing (fix and submit again); cancelled. Every change lands in `finance_status_events` with who caused it (customer, provider, admin) and the provider's message.
+
+**AUT-07 (send)**: submitting a financing application fires a database trigger; the automation pattern posts it through pg_net to the `mock-provider` Edge Function. The provider gets only what it needs: application id, case number, amount, currency and the document types present, never a name, email or phone. The run is done when the provider acknowledges; without an answer it is retried.
+
+**Mock Provider rules** (`mock_provider` setting): a required document type is missing → documents missing; amount above `decline_above` (300,000) → declined; otherwise approved. It first answers "under review", then decides after `delay_seconds`. The admin can make it send any status from **Financing** (simulate), to show every response.
+
+**AUT-08 (receive)**: the provider calls the public `finance-webhook` Edge Function. The request counts only if its `x-provider-signature` is the HMAC-SHA256 of the body with the shared secret (Vault `finance_webhook_secret`, created by the migration); events older than 10 minutes are refused, a repeated `event_id` is processed once, and an update for a decided application or an earlier submission is kept as "Ignored". AUT-08 then sets the status, the customer case moves to "financing", and the partner gets a task (documents missing, approved, declined; self-funding too).
+
+**Who sees it**: the customer only its own application and history; its partner and the admin all of that case. Another customer of the same unit or building, another partner and visitors see nothing.
+
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal, proposal, settings and finance checks.
 
 ## Pilot settings (30 Dec, from the client)
 
@@ -191,4 +207,5 @@ Checked by `npm run verify:settings` (24 checks).
 | 7 | Customer registration and portal (AUT-05), two customer cases under one entity | done; tested locally (33 checks); hosted setup in `deploy/README.md` step 11 |
 | 8 | Pricing and value engine, versioned proposals, documents and consents (AUT-06) | done with placeholder pricing; tested locally (59 checks); hosted setup in `deploy/README.md` step 12 |
 | 8+ | Client pilot settings (ILS pricing, scoring/partner/region/settings screens, import review list, several users per unit) | done; tested locally (all 8 suites); hosted setup in `deploy/README.md` step 13 |
-| 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | next |
+| 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | done; tested locally (40 checks); hosted setup in `deploy/README.md` step 14 |
+| 10 | Reminders, escalation, dashboard (AUT-09, AUT-10), end-to-end test | next |

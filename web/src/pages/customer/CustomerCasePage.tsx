@@ -4,6 +4,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DocumentList } from '../../components/documents/DocumentList';
+import { CustomerFinance } from '../../components/finance/CustomerFinance';
 import type { ConsentText } from '../../components/inquiry/InquiryForm';
 import { AssumptionList, ScenarioTable } from '../../components/proposals/ScenarioTable';
 import {
@@ -89,6 +90,7 @@ export function CustomerCasePage() {
   const [c, setC] = useState<MyCase | null | undefined>(undefined);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [consents, setConsents] = useState<MyConsent[]>([]);
+  const [docVersion, setDocVersion] = useState(0);
 
   const load = useCallback(async () => {
     const [mine, props, cons] = await Promise.all([
@@ -170,9 +172,14 @@ export function CustomerCasePage() {
       )}
 
       <Card withBorder>
+        <Title order={4} mb="sm">Financing</Title>
+        <CustomerFinance customerCaseId={c.id} docVersion={docVersion} />
+      </Card>
+
+      <Card withBorder>
         <Title order={4} mb="xs">Documents</Title>
         <Text size="xs" c="dimmed" mb="sm">Only you, your partner and the platform admin can see these.</Text>
-        <DocumentList customerCaseId={c.id} />
+        <DocumentList customerCaseId={c.id} onChanged={() => { setDocVersion((v) => v + 1); load(); }} />
       </Card>
 
       <Card withBorder>

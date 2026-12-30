@@ -18,6 +18,7 @@ export const DOC_TYPES = [
   { value: 'floor_plan', label: 'Floor plan' },
   { value: 'photo', label: 'Photo' },
   { value: 'quote', label: 'Quote' },
+  { value: 'income_proof', label: 'Proof of income' },
   { value: 'other', label: 'Other' },
 ];
 const label = (t: string) => DOC_TYPES.find((d) => d.value === t)?.label ?? t;

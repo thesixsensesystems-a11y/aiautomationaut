@@ -8,6 +8,7 @@ import { AdminCases } from './pages/admin/AdminCases';
 import { AdminCustomers, PartnerCustomers } from './pages/admin/CustomerCases';
 import { AdminPricing } from './pages/admin/AdminPricing';
 import { AdminScoring } from './pages/admin/AdminScoring';
+import { AdminFinance } from './pages/admin/AdminFinance';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { CustomerCasePage } from './pages/customer/CustomerCasePage';
 import { AdminHome } from './pages/admin/AdminHome';
@@ -63,6 +64,7 @@ export default function App() {
             <Route path="/admin/pricing" element={<AdminPricing />} />
             <Route path="/admin/partners" element={<AdminPartners />} />
             <Route path="/admin/scoring" element={<AdminScoring />} />
+            <Route path="/admin/finance" element={<AdminFinance />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
           </Route>
           <Route element={<RequireRole role="partner"><AppLayout /></RequireRole>}>

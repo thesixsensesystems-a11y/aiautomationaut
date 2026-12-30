@@ -13,6 +13,7 @@ const NAV: Record<AppRole, { to: string; label: string }[]> = {
     { to: '/admin/inquiries', label: 'Inquiries' },
     { to: '/admin/tasks', label: 'Tasks' },
     { to: '/admin/customers', label: 'Customers' },
+    { to: '/admin/finance', label: 'Financing' },
     { to: '/admin/pricing', label: 'Pricing' },
     { to: '/admin/scoring', label: 'Scoring' },
     { to: '/admin/partners', label: 'Partners & regions' },

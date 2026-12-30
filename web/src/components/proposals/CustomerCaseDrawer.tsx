@@ -5,6 +5,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { DocumentList } from '../documents/DocumentList';
+import { FinanceSummary } from '../finance/FinanceSummary';
 import { StatusHistory } from '../work/StatusHistory';
 import { AssumptionList, ScenarioTable } from './ScenarioTable';
 import {
@@ -200,6 +201,9 @@ export function CustomerCaseDrawer({ id, onClose, onChanged }: {
               ))}
             </Accordion>
           )}
+
+          <Divider label="Financing" labelPosition="left" />
+          <FinanceSummary key={`${row.id}-${version}`} customerCaseId={row.id} />
 
           <Divider label="Documents" labelPosition="left" />
           <DocumentList customerCaseId={row.id} />
