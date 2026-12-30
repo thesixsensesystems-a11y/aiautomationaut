@@ -14,7 +14,15 @@ import Papa from 'npm:papaparse@5.5.3';
 // ===========================================================================
 
 const MAX_ROWS = 20_000;
-const REQUIRED = ['external_ref', 'entity_name', 'subunit_ref', 'lat', 'lng'];
+const REQUIRED = ['entity_name', 'subunit_ref', 'lat', 'lng']; // plus the key column
+
+/**
+ * The duplicate rule (app_settings.import_rules): key_column identifies a
+ * record; a row without it is put on the review list ("review") or rejected
+ * ("reject"), never merged.
+ */
+interface ImportRules { key_column: string; missing_key: 'review' | 'reject' }
+const DEFAULT_RULES: ImportRules = { key_column: 'external_ref', missing_key: 'review' };
 const ENERGY_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
 /** The file as a whole is unusable. Retrying cannot help. */
@@ -26,10 +34,17 @@ interface RowError {
   reasons: string[];
 }
 
+interface ReviewRow {
+  row_no: number;
+  record: Raw;
+  reasons: string[];
+}
+
 interface ParsedFile {
   total: number;
   valid: Record<string, unknown>[];
   errors: RowError[];
+  review: ReviewRow[];
 }
 
 type Raw = Record<string, unknown>;
@@ -44,7 +59,7 @@ function decode(bytes: Uint8Array): string {
 
 const normalizeKey = (key: string) => key.trim().toLowerCase();
 
-function readCsv(text: string): Raw[] {
+function readCsv(text: string, required: string[]): Raw[] {
   // The delimiter is detected, so semicolon files from a European Excel work too
   const parsed = Papa.parse<Raw>(text, {
     header: true,
@@ -53,7 +68,7 @@ function readCsv(text: string): Raw[] {
   });
   const broken = parsed.errors.find((e: { type: string }) => e.type === 'Quotes');
   if (broken) throw new FileError(`The CSV has a broken quote near row ${(broken.row ?? 0) + 2}`);
-  const missing = REQUIRED.filter((c) => !parsed.meta.fields?.includes(c));
+  const missing = required.filter((c) => !parsed.meta.fields?.includes(c));
   if (missing.length) throw new FileError(`Missing column(s): ${missing.join(', ')}`);
   return parsed.data;
 }
@@ -73,7 +88,8 @@ function readJson(text: string): Raw[] {
   );
 }
 
-function cleanRow(raw: Raw, rowNo: number): { value: Raw } | { error: RowError } {
+function cleanRow(raw: Raw, rowNo: number, rules: ImportRules):
+  { value: Raw } | { error: RowError } | { review: ReviewRow } {
   const reasons: string[] = [];
 
   const text = (key: string): string | null => {
@@ -103,7 +119,9 @@ function cleanRow(raw: Raw, rowNo: number): { value: Raw } | { error: RowError }
     return n;
   };
 
-  const externalRef = required('external_ref');
+  const externalRef = text(rules.key_column);
+  const keyMissing = externalRef === null;
+  if (keyMissing) reasons.push(`${rules.key_column} (record ID) is missing`);
   const energyLabel = text('energy_label')?.toUpperCase() ?? null;
   if (energyLabel && !ENERGY_LABELS.includes(energyLabel)) {
     reasons.push(`energy_label must be A to G: "${energyLabel.slice(0, 40)}"`);
@@ -137,22 +155,29 @@ function cleanRow(raw: Raw, rowNo: number): { value: Raw } | { error: RowError }
     }),
   };
 
+  if (keyMissing && rules.missing_key === 'review') {
+    // Without a record ID the row cannot be matched safely: an admin decides
+    const record = Object.fromEntries(Object.entries(raw).map(([k, v]) =>
+      [k, v === null || v === undefined || typeof v === 'object' ? v ?? null : String(v).slice(0, 500)]));
+    return { review: { row_no: rowNo, record, reasons } };
+  }
   return reasons.length ? { error: { row: rowNo, external_ref: externalRef, reasons } } : { value };
 }
 
-function parseFile(bytes: Uint8Array, format: string): ParsedFile {
+function parseFile(bytes: Uint8Array, format: string, rules: ImportRules = DEFAULT_RULES): ParsedFile {
   const text = decode(bytes).replaceAll('\u0000', ''); // Postgres cannot store NUL
-  const rows = format === 'json' ? readJson(text) : readCsv(text);
+  const rows = format === 'json' ? readJson(text) : readCsv(text, [rules.key_column, ...REQUIRED]);
   if (rows.length === 0) throw new FileError('The file contains no records');
   if (rows.length > MAX_ROWS) {
     throw new FileError(`The file has ${rows.length} records; the maximum is ${MAX_ROWS}. Split it up.`);
   }
 
   const firstRow = format === 'json' ? 1 : 2; // CSV row 1 is the header
-  const result: ParsedFile = { total: rows.length, valid: [], errors: [] };
+  const result: ParsedFile = { total: rows.length, valid: [], errors: [], review: [] };
   rows.forEach((raw, i) => {
-    const r = cleanRow(raw, i + firstRow);
+    const r = cleanRow(raw, i + firstRow, rules);
     if ('error' in r) result.errors.push(r.error);
+    else if ('review' in r) result.review.push(r.review);
     else result.valid.push(r.value);
   });
   return result;
@@ -204,6 +229,13 @@ async function report(runId: string, ok: boolean, result: unknown, error: string
   if (res.error) console.error(`Run ${runId}: could not report: ${res.error.message}`);
 }
 
+async function loadRules(): Promise<ImportRules> {
+  const { data } = await db.from('app_settings').select('value').eq('key', 'import_rules').maybeSingle();
+  const v = (data?.value ?? {}) as Partial<ImportRules>;
+  const key = typeof v.key_column === 'string' && v.key_column.trim() ? normalizeKey(v.key_column) : DEFAULT_RULES.key_column;
+  return { key_column: key, missing_key: v.missing_key === 'reject' ? 'reject' : 'review' };
+}
+
 async function importBatch(batchId: string): Promise<unknown> {
   const batch = must<{ file_path: string; file_format: 'csv' | 'json' } | null>(
     await db.from('import_batches').update({ status: 'processing', errors: [] }).eq('id', batchId)
@@ -212,7 +244,16 @@ async function importBatch(batchId: string): Promise<unknown> {
   const file = must<Blob | null>(await db.storage.from('imports').download(batch.file_path), 'Uploaded file');
 
   try {
-    const parsed = parseFile(new Uint8Array(await file.arrayBuffer()), batch.file_format);
+    const parsed = parseFile(new Uint8Array(await file.arrayBuffer()), batch.file_format, await loadRules());
+    // Review rows first (a retry replaces them), then the records themselves
+    must(await db.from('import_review_rows').delete().eq('import_batch_id', batchId).select('id'), 'Review list');
+    if (parsed.review.length) {
+      must(await db.from('import_review_rows').insert(
+        parsed.review.slice(0, MAX_STORED_ERRORS).map((r) => ({ import_batch_id: batchId, ...r }))).select('id'),
+        'Review list');
+    }
+    must(await db.from('import_batches').update({ rows_review: parsed.review.length }).eq('id', batchId).select('id'),
+      'Import batch');
     return must(
       await db.rpc('import_apply', {
         p_batch: batchId,

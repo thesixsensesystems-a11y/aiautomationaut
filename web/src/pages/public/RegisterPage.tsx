@@ -100,7 +100,7 @@ function ChooseUnit({ slug, consent }: { slug: string; consent: ConsentText | nu
         <Stack gap={6} mt={6}>
           {units.map((u) => (
             <Radio key={u.id} value={u.id} disabled={u.taken}
-              label={`${u.name}${u.mine ? ' (already yours)' : u.taken ? ' (already registered)' : ''}`} />
+              label={`${u.name}${u.mine ? ' (already yours)' : u.taken ? ' (no more registrations possible)' : ''}`} />
           ))}
         </Stack>
       </Radio.Group>

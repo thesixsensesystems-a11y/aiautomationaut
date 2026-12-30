@@ -1,6 +1,7 @@
-import { AppShell, Badge, Button, Group, NavLink, Title } from '@mantine/core';
+import { AppShell, Badge, Button, Group, Image, NavLink, Title } from '@mantine/core';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
+import { useBranding } from '../lib/branding';
 import type { AppRole } from '../lib/supabase';
 
 const NAV: Record<AppRole, { to: string; label: string }[]> = {
@@ -13,7 +14,9 @@ const NAV: Record<AppRole, { to: string; label: string }[]> = {
     { to: '/admin/tasks', label: 'Tasks' },
     { to: '/admin/customers', label: 'Customers' },
     { to: '/admin/pricing', label: 'Pricing' },
-    { to: '/admin/partners', label: 'Partners' },
+    { to: '/admin/scoring', label: 'Scoring' },
+    { to: '/admin/partners', label: 'Partners & regions' },
+    { to: '/admin/settings', label: 'Settings' },
   ],
   partner: [
     { to: '/partner', label: 'My region' },
@@ -28,6 +31,7 @@ const NAV: Record<AppRole, { to: string; label: string }[]> = {
 export function AppLayout() {
   const { profile, signOut } = useAuth();
   const { pathname } = useLocation();
+  const branding = useBranding();
   if (!profile) return null;
 
   return (
@@ -35,7 +39,8 @@ export function AppLayout() {
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between">
           <Group>
-            <Title order={4}>AI automation pilot</Title>
+            {branding.logo_url && <Image src={branding.logo_url} h={32} w="auto" alt="" />}
+            <Title order={4}>{branding.app_name}</Title>
             <Badge variant="light">{profile.role}</Badge>
           </Group>
           <Group>

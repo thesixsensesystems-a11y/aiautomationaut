@@ -58,7 +58,7 @@ const [pa] = await sql`select id from consent_texts where consent_type = 'propos
 const [{ value: pricing }] = await sql`select value from app_settings where key = 'pricing'`;
 
 try {
-  check('placeholder pricing and acceptance consent text are seeded', pricing?.scenarios?.length >= 2 && !!pa);
+  check('pricing and acceptance consent text are seeded', pricing?.scenarios?.length >= 2 && !!pa);
 
   // --- the engine, on its own ---------------------------------------------
   const a = { ...pricing, area_m2: 100, annual_consumption_kwh: 10000, energy_label: 'E', discount_pct: 10 };
@@ -75,8 +75,14 @@ try {
     && Math.abs(s0.net_value_eur - (saveEur * factor - incl)) < 0.05, `${s0.payback_years} ${s0.net_value_eur}`);
   check('engine: energy label improves by the scenario steps', s0.label_before === 'E' && s0.label_after === String.fromCharCode('E'.charCodeAt(0) - (p0.label_steps ?? 0)));
   check('engine: one priced row per scenario', calc.ok && calc.scenarios.length === pricing.scenarios.length);
-  const [{ r: miss }] = await sql`select public.price_proposal(${sql.json({ ...pricing, area_m2: null, energy_label: 'X' })}) as r`;
-  check('engine: missing details are reported, not guessed', miss.ok === false && miss.missing.includes('area_m2') && miss.missing.includes('energy_label'));
+  const [{ r: miss }] = await sql`select public.price_proposal(${sql.json({ ...pricing, area_m2: null, annual_consumption_kwh: null, energy_label: 'X' })}) as r`;
+  check('engine: missing details are reported, not guessed',
+    miss.ok === false && miss.missing.includes('annual_consumption_kwh') && miss.missing.includes('energy_label'));
+  const perM2 = { ...pricing, scenarios: pricing.scenarios.map((x, i) => (i === 0 ? { ...x, price_per_m2: 10 } : x)) };
+  const [{ r: missArea }] = await sql`select public.price_proposal(${sql.json({ ...perM2, area_m2: null, annual_consumption_kwh: 1000, energy_label: 'C' })}) as r`;
+  const [{ r: noArea }] = await sql`select public.price_proposal(${sql.json({ ...pricing, scenarios: pricing.scenarios.map((x) => ({ ...x, price_per_m2: 0 })), area_m2: null, annual_consumption_kwh: 1000, energy_label: 'C' })}) as r`;
+  check('engine: area is needed only when a product has a price per m²',
+    missArea.ok === false && missArea.missing.includes('area_m2') && noArea.ok === true, JSON.stringify([missArea.missing, noArea.missing]));
 
   // --- a building with two units, two customers -----------------------------
   const [bld] = await sql`insert into entities (external_ref, name, region_id, attributes)
@@ -122,7 +128,7 @@ try {
   const { error: insErr } = await partner.from('proposals').insert({ customer_case_id: ccA, version: 99, status: 'accepted' });
   check('nobody writes the proposals table directly', !!insErr);
   check('missing unit details stop the save',
-    /Fill in/.test((await err(partner.rpc('save_proposal', { p_customer_case_id: ccA, p_overrides: { energy_label: '' , area_m2: -1 } }))) ?? ''));
+    /Fill in/.test((await err(partner.rpc('save_proposal', { p_customer_case_id: ccA, p_overrides: { annual_consumption_kwh: -1 } }))) ?? ''));
 
   // drafts stay hidden from the customer
   const { data: annaSeesDraft, error: draftErr } = await anna.from('proposal_overview').select('id, status').eq('customer_case_id', ccA);

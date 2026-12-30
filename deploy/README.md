@@ -56,7 +56,7 @@ Send me only these two public values (never the service role or secret key):
 2. Do step 3 above if you haven't yet.
 3. **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `import-records` (the editor pre-fills a random name: replace it), replace the sample `index.ts` with [`supabase/functions/import-records/index.ts`](../supabase/functions/import-records/index.ts) (one file), and deploy.
 4. In the function's settings, turn **Verify JWT** off. The function does its own, stricter check: it accepts only the project's secret keys.
-5. Sign in as admin, open **Import** and upload `data/test-records.csv`. Expected: 1000 rows, 970 created, 20 duplicate, 10 rejected.
+5. Sign in as admin, open **Import** and upload `data/test-records.csv`. Expected: 1000 rows, 970 created, 20 duplicate, 8 rejected, 2 to review (rows without a record ID; with the function version of 30 Dec or later).
 
 If the batch shows "failed", **View errors** gives the reason. A batch that stays on "uploaded" means the function was not reached: check its name and the URL from step 3.
 
@@ -113,6 +113,17 @@ Nothing to deploy outside the SQL Editor for this step.
 4. Check as customer: **My cases** → **Open** → choose an option, tick the consent and accept. Upload a document; it shows for the partner too, never for another customer.
 
 Nothing to deploy outside the SQL Editor for this step: documents use the private `documents` bucket created in step 1.
+
+## 13. Pilot settings from the client (30 Dec)
+
+1. Run [`11_pilot_settings.sql`](11_pilot_settings.sql) once in the SQL Editor (after `10_proposals.sql`). The current `01` already includes it.
+2. **Edge Functions → `import-records` → Code**: replace `index.ts` with the current [`supabase/functions/import-records/index.ts`](../supabase/functions/import-records/index.ts) and deploy. Rows without a record ID now go to a review list instead of being rejected.
+3. Check as admin:
+   - **Pricing**: ILS, VAT 18%, Basic 100,000 / Comfort 150,000 / Complete 50,000.
+   - **Scoring**: criteria, weights and threshold can be changed; every change rescores.
+   - **Partners & regions**: edit a partner's name, contact email and region; edit a region's name or boundary (GeoJSON).
+   - **Settings**: branding, site address (then **Regenerate QR codes**), public QR fields, email (simulated), financing average, import rule, users per unit.
+4. A partner's **sign-in** email is changed in Authentication → Users; the Partners page changes the contact email.
 
 ## Later schema changes
 

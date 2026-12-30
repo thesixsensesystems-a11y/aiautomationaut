@@ -108,7 +108,9 @@ try {
   // --- the public page --------------------------------------------------------
   const { data: page, error: pageError } = await anon.rpc('get_public_case', { p_slug: c.public_slug });
   check('a visitor opens the case page without signing in', !pageError && page?.case_number === c.case_number, pageError?.message);
-  check('the page shows only the allowed fields', page && 'name' in page && 'municipality' in page
+  const [{ value: allowed }] = await sql`select value from app_settings where key = 'public_case_fields'`;
+  check('the page shows only the allowed fields', page && allowed.every((f) => f in page)
+    && Object.keys(page).every((k) => allowed.includes(k) || ['case_number', 'slug', 'qr_path', 'consent'].includes(k))
     && !('address' in page) && !('score' in page) && !('partner_name' in page), JSON.stringify(page));
   check('the page carries the consent text', page?.consent?.id === consent.id);
   const { data: none } = await anon.rpc('get_public_case', { p_slug: 'does-not-exist' });

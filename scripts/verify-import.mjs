@@ -72,9 +72,14 @@ async function testRecords() {
   const refs = new Set(JSON.parse(file('test-records.json')).map((r) => r.external_ref).filter(Boolean));
 
   const first = await importFile('csv', file('test-records.csv'));
-  expectCounts('1,000 test records (CSV)', first, '1000/970/0/0/20/10');
+  expectCounts('1,000 test records (CSV)', first, '1000/970/0/0/20/8');
   check('one entity per external_ref', first.entities_created === refs.size, `${first.entities_created} of ${refs.size}`);
-  check('every rejected row has a reason', first.errors.length === 10 && first.errors.every((e) => e.row && e.reasons.length));
+  check('every rejected row has a reason', first.errors.length === 8 && first.errors.every((e) => e.row && e.reasons.length));
+  const review = await sql`select row_no, reasons, status, record from import_review_rows where import_batch_id = ${first.id}`;
+  check('rows without a record ID go to the review list, not merged',
+    first.rows_review === 2 && review.length === 2
+    && review.every((r) => r.status === 'open' && r.reasons.some((x) => x.includes('record ID')) && r.record.entity_name),
+    JSON.stringify({ rows_review: first.rows_review, review }).slice(0, 300));
   const [stored] = await sql`
     select count(distinct e.id)::int as entities, count(s.id)::int as subunits,
            count(*) filter (where e.region_id is null)::int as no_region,
@@ -86,7 +91,15 @@ async function testRecords() {
     JSON.stringify(stored));
 
   const again = await importFile('json', file('test-records.json'));
-  expectCounts('same records again (JSON) change nothing', again, '1000/0/0/970/20/10');
+  expectCounts('same records again (JSON) change nothing', again, '1000/0/0/970/20/8');
+  check('the review list is per import', again.rows_review === 2);
+  const partner = await signIn('partner01@example.test');
+  const { data: seen } = await partner.from('import_review_rows').select('id');
+  check('a partner cannot see the review list', (seen ?? []).length === 0);
+  const [one] = await sql`select id from import_review_rows where import_batch_id = ${first.id} limit 1`;
+  const { error: resolveError } = await admin.rpc('resolve_import_review', { p_id: one.id });
+  const [after] = await sql`select status from import_review_rows where id = ${one.id}`;
+  check('the admin can mark a review row as resolved', !resolveError && after.status === 'resolved', resolveError?.message);
 }
 
 const HEADER = 'external_ref,entity_name,subunit_ref,subunit_name,municipality,lat,lng,building_year,area_m2,energy_label';

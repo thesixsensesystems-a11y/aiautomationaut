@@ -36,6 +36,7 @@ const signIn = async (email, password = DEMO_PASSWORD) => {
   return c;
 };
 const createdUsers = [];
+let maxUsersBefore = null;
 // sign up the way the registration page does
 const signUp = async (name, phone) => {
   const email = `${PREFIX}${name.toLowerCase().replace(/\W/g, '')}@example.test`;
@@ -77,6 +78,9 @@ try {
   // --- sign-up: the profile gets name and phone, role customer -------------
   const anna = await signUp('Anna Test', '+31 6 1111 1111');
   const ben = await signUp('Ben Test', '+31 6 2222 2222');
+  const cara = await signUp('Cara Test', '+31 6 3333 3333');
+  const [{ value: maxUsers }] = await sql`select value from app_settings where key = 'max_users_per_unit'`;
+  maxUsersBefore = maxUsers;
   const [annaProfile] = await sql`select * from profiles where id = ${anna.userId}`;
   check('sign-up creates a customer profile with name and phone',
     annaProfile?.role === 'customer' && annaProfile.full_name === 'Anna Test' && annaProfile.phone === '+31 6 1111 1111');
@@ -107,8 +111,6 @@ try {
 
   const { data: again } = await anna.rpc('register_customer_case', { p_slug: slug, p_subunit_id: u1.id, p_consent_text_id: consent.id });
   check('registering the same unit again returns the same case', again === ccA);
-  check('a unit cannot be taken by a second customer',
-    /already registered/.test(await rpcError(ben.rpc('register_customer_case', { p_slug: slug, p_subunit_id: u1.id, p_consent_text_id: consent.id })) ?? ''));
   const [otherBld] = await sql`insert into entities (external_ref, name, region_id) values (${PREFIX + 'OTHER'}, 'Other', ${r01.id}) returning id`;
   const [{ id: other }] = await sql`insert into subunits (entity_id, external_ref) values (${otherBld.id}, '1') returning id`;
   check('a unit of another building is refused',
@@ -153,18 +155,41 @@ try {
   const { data: annaTasks } = await anna.from('tasks').select('id');
   const { data: annaInqs } = await anna.from('inquiries').select('id');
   check('a customer sees no tasks or inquiries', !annaTasks?.length && !annaInqs?.length);
+
+  // --- several authorised users on one unit ------------------------------------
+  await sql`update app_settings set value = '2' where key = 'max_users_per_unit'`;
+  const { data: ccC, error: errC } = await cara.rpc('register_customer_case', {
+    p_slug: slug, p_subunit_id: u1.id, p_consent_text_id: consent.id });
+  check('a second user registers the same unit and gets an own case', !errC && !!ccC && ccC !== ccA, errC?.message);
+  const { data: caraCases } = await cara.rpc('my_cases');
+  const { data: caraTable } = await cara.from('customer_cases').select('id');
+  const { data: caraProfiles } = await cara.from('profiles').select('id');
+  const { data: caraConsents } = await cara.from('consents').select('customer_case_id');
+  check("the second user of a unit sees only its own case, not the first user's",
+    caraCases?.length === 1 && caraCases[0].id === ccC && caraTable?.length === 1
+    && caraProfiles?.length === 1 && caraConsents?.length === 1 && caraConsents[0].customer_case_id === ccC);
+  const { data: annaAfter } = await anna.from('customer_cases').select('id');
+  check('and the first user does not see the second', annaAfter?.length === 1 && annaAfter[0].id === ccA);
+  const [caraTask] = await sql`select description from tasks where related_table = 'customer_cases' and related_id = ${ccC}`;
+  check("the partner's task says the unit has another registered user", /1 other registered user/.test(caraTask?.description ?? ''),
+    caraTask?.description);
+  check('the unit limit is enforced',
+    /maximum number of registered users/.test(await rpcError(ben.rpc('register_customer_case', { p_slug: slug, p_subunit_id: u1.id, p_consent_text_id: consent.id })) ?? ''));
   const { data: units2 } = await ben.rpc('get_case_units', { p_slug: slug });
-  check('the unit list shows unit 1 as taken to B, without saying by whom',
+  check('the unit list shows a full unit as taken to others, without saying by whom',
     units2.find((u) => u.id === u1.id)?.taken === true && units2.find((u) => u.id === u2.id)?.mine === true
     && Object.keys(units2[0]).sort().join() === 'external_ref,id,mine,name,taken');
+  const { data: units3 } = await anna.rpc('get_case_units', { p_slug: slug });
+  check('a full unit is not "taken" for its own users', units3.find((u) => u.id === u1.id)?.taken === false
+    && units3.find((u) => u.id === u1.id)?.mine === true);
 
   const { data: pList } = await partner.from('customer_case_overview').select('*').eq('entity_id', bld.id);
-  check('the partner sees both customers with contact details',
-    pList?.length === 2 && pList.every((r) => r.customer_email && r.customer_phone && r.customers_in_entity === 2));
+  check('the partner sees all three customers with contact details',
+    pList?.length === 3 && pList.every((r) => r.customer_email && r.customer_phone && r.customers_in_entity === 3));
   const other05 = await signIn((await sql`select email from partners where active and region_id <> ${r01.id} order by email limit 1`)[0].email);
   const { data: oList } = await other05.from('customer_case_overview').select('id').eq('entity_id', bld.id);
   const { data: oProf } = await other05.from('profiles').select('id').in('id', [anna.userId, ben.userId]);
-  check('another partner sees neither customer', !oList?.length && !oProf?.length);
+  check('another partner sees none of the customers', !oList?.length && !oProf?.length);
   const { data: vList } = await visitor.from('customer_case_overview').select('id');
   check('a visitor sees nothing', !vList?.length);
   const { data: summary } = await partner.from('partner_summary').select('customer_cases');
@@ -179,6 +204,7 @@ try {
   const [prof] = await sql`select role, phone from profiles where id = ${anna.userId}`;
   check('a customer can update its phone but not its role', !nameErr && prof.role === 'customer' && prof.phone === '+31 6 9999 9999');
 } finally {
+  if (maxUsersBefore !== null) await sql`update app_settings set value = ${sql.json(maxUsersBefore)} where key = 'max_users_per_unit'`;
   const ccs = await sql`select cc.id from customer_cases cc join entities e on e.id = cc.entity_id where e.external_ref like ${PREFIX + '%'}`;
   const ccIds = ccs.map((r) => r.id);
   const inq = await sql`select id from inquiries where email ilike ${PREFIX + '%'}`;

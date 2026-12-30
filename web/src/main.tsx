@@ -1,13 +1,13 @@
 import '@mantine/core/styles.css';
-import { MantineProvider } from '@mantine/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { BrandingProvider } from './lib/branding';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MantineProvider>
+    <BrandingProvider>
       <App />
-    </MantineProvider>
+    </BrandingProvider>
   </StrictMode>,
 );

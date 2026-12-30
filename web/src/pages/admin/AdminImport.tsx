@@ -16,6 +16,7 @@ interface Batch {
   rows_unchanged: number;
   rows_duplicate: number;
   rows_rejected: number;
+  rows_review: number;
   entities_no_region: number;
   created_at: string;
 }
@@ -27,7 +28,15 @@ interface ImportError {
 }
 
 const COLUMNS = 'id, file_name, status, rows_total, rows_created, rows_updated, rows_unchanged, '
-  + 'rows_duplicate, rows_rejected, entities_no_region, created_at';
+  + 'rows_duplicate, rows_rejected, rows_review, entities_no_region, created_at';
+
+interface ReviewRow {
+  id: string;
+  import_batch_id: string;
+  row_no: number;
+  record: Record<string, unknown>;
+  reasons: string[];
+}
 const STATUS_COLOR: Record<ImportStatus, string> = {
   uploaded: 'gray', processing: 'blue', completed: 'green', failed: 'red',
 };
@@ -40,12 +49,24 @@ export function AdminImport() {
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<{ batch: Batch; errors: ImportError[] } | null>(null);
 
+  const [review, setReview] = useState<ReviewRow[]>([]);
+
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('import_batches').select(COLUMNS)
       .order('created_at', { ascending: false }).limit(20);
     if (error) setError(`Could not load the imports: ${error.message}`);
     else setBatches(data as unknown as Batch[]);
+    const open = await supabase.from('import_review_rows').select('id, import_batch_id, row_no, record, reasons')
+      .eq('status', 'open').order('created_at', { ascending: false }).order('row_no').limit(200);
+    setReview((open.data as ReviewRow[] | null) ?? []);
   }, []);
+
+  const resolve = async (id: string) => {
+    const { error } = await supabase.rpc('resolve_import_review', { p_id: id });
+    if (error) setError(error.message);
+    await load();
+  };
+  const fileName = (batchId: string) => batches?.find((b) => b.id === batchId)?.file_name ?? 'earlier import';
 
   useEffect(() => { load(); }, [load]);
 
@@ -101,7 +122,7 @@ export function AdminImport() {
               <Table.Tr>
                 <Table.Th>File</Table.Th><Table.Th>Uploaded</Table.Th><Table.Th>Status</Table.Th><Table.Th />
                 <Table.Th>Rows</Table.Th><Table.Th>Created</Table.Th><Table.Th>Updated</Table.Th>
-                <Table.Th>Unchanged</Table.Th><Table.Th>Duplicate</Table.Th><Table.Th>Rejected</Table.Th>
+                <Table.Th>Unchanged</Table.Th><Table.Th>Duplicate</Table.Th><Table.Th>Rejected</Table.Th><Table.Th>To review</Table.Th>
                 <Table.Th>No region</Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -122,12 +143,44 @@ export function AdminImport() {
                   <Table.Td>{b.rows_unchanged}</Table.Td>
                   <Table.Td>{b.rows_duplicate}</Table.Td>
                   <Table.Td>{b.rows_rejected}</Table.Td>
+                  <Table.Td>{b.rows_review ? <Badge color="orange" variant="light">{b.rows_review}</Badge> : 0}</Table.Td>
                   <Table.Td>{b.entities_no_region}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
+      )}
+
+      {review.length > 0 && (
+        <Stack gap="xs">
+          <Title order={4}>To review ({review.length})</Title>
+          <Text size="sm" c="dimmed">
+            These rows have no record ID, so they were not merged with any existing record. Add the ID in the source
+            file and import it again, then mark the row as resolved. The duplicate rule is the import_rules setting.
+          </Text>
+          <Table.ScrollContainer minWidth={700}>
+            <Table>
+              <Table.Thead>
+                <Table.Tr><Table.Th>File</Table.Th><Table.Th>Row</Table.Th><Table.Th>Record</Table.Th><Table.Th>Reason</Table.Th><Table.Th /></Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {review.map((r) => (
+                  <Table.Tr key={r.id}>
+                    <Table.Td>{fileName(r.import_batch_id)}</Table.Td>
+                    <Table.Td>{r.row_no}</Table.Td>
+                    <Table.Td>
+                      <Text size="sm">{String(r.record.entity_name ?? '—')}</Text>
+                      <Text size="xs" c="dimmed">{[r.record.address, r.record.municipality, r.record.subunit_ref && `unit ${r.record.subunit_ref}`].filter(Boolean).join(', ')}</Text>
+                    </Table.Td>
+                    <Table.Td>{r.reasons.join('; ')}</Table.Td>
+                    <Table.Td><Button size="compact-sm" variant="light" onClick={() => resolve(r.id)}>Resolved</Button></Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        </Stack>
       )}
 
       <Modal opened={!!details} onClose={() => setDetails(null)} size="xl"

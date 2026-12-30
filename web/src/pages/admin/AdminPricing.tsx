@@ -40,7 +40,7 @@ export function AdminPricing() {
       <div>
         <Title order={3}>Pricing</Title>
         <Text size="sm" c="dimmed">
-          Placeholder values until the client's pricing and value formulas arrive. Each proposal version stores the
+          Pilot values (ILS, Israeli VAT, a fixed demo price per product), editable here. Each proposal version stores the
           values it was calculated with, so changing them here never alters a proposal already made.
         </Text>
       </div>
@@ -54,7 +54,7 @@ export function AdminPricing() {
         <Table withColumnBorders>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Scenario</Table.Th><Table.Th>Fixed fee</Table.Th><Table.Th>Per m²</Table.Th><Table.Th>Label steps</Table.Th>
+              <Table.Th>Product</Table.Th><Table.Th>Base price</Table.Th><Table.Th>Per m²</Table.Th><Table.Th>Label steps</Table.Th>
               {LABELS.map((l) => <Table.Th key={l}>Saving {l}</Table.Th>)}
             </Table.Tr>
           </Table.Thead>
@@ -62,14 +62,14 @@ export function AdminPricing() {
             {pricing.scenarios.map((s) => (
               <Table.Tr key={s.key}>
                 <Table.Td><Text size="sm" fw={500}>{s.name}</Text><Text size="xs" c="dimmed">{s.description}</Text></Table.Td>
-                <Table.Td>{s.fixed_fee}</Table.Td><Table.Td>{s.price_per_m2}</Table.Td><Table.Td>{s.label_steps ?? 0}</Table.Td>
+                <Table.Td>{s.fixed_fee.toLocaleString()}</Table.Td><Table.Td>{s.price_per_m2}</Table.Td><Table.Td>{s.label_steps ?? 0}</Table.Td>
                 {LABELS.map((l) => <Table.Td key={l}>{s.saving_pct[l] ?? 0}%</Table.Td>)}
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
         <Text size="xs" c="dimmed" mt="xs">
-          Price = (fixed fee + per m² × area) × (1 − discount), plus VAT. Saving per year = consumption × saving % for the
+          Price = (base price + per m² × area) × (1 − discount), plus VAT. Saving per year = consumption × saving % for the
           current label × energy price. Net value = savings over the years (with the yearly price increase) − price incl. VAT.
         </Text>
       </Card>

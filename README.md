@@ -158,6 +158,26 @@ The values are **placeholders** in the `pricing` setting (Admin > Pricing) until
 
 The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal and proposal checks.
 
+## Pilot settings (30 Dec, from the client)
+
+Every value below is a setting the admin can change; none is a final business rule.
+
+| Topic | Pilot setting | Where to change it |
+|---|---|---|
+| Pricing | ILS, Israeli VAT 18%; fixed demo price per product: Basic 100,000, Comfort 150,000, Complete 50,000 (price per m² 0, so no floor area is needed) | Admin > Pricing |
+| Financing | Average demo loan ILS 100,000: a planning figure, never applied automatically; each application has its own amount. Mock Provider only | Admin > Settings > `financing` |
+| Scoring | Test rules; criteria, weights and threshold editable; missing values show as "missing" | Admin > Scoring |
+| Duplicates | The record ID (`external_ref`) is the key; a row without one goes to the review list on the Import page, never merged | Admin > Settings > `import_rules` (`key_column`, `missing_key`: review or reject) |
+| Partners and regions | 30 test accounts, temporary grid regions; name, contact email, region and boundary editable | Admin > Partners & regions |
+| Consent | Version 2 texts marked "TEMPORARY TEST TEXT"; text version, user and time recorded | New row in `consent_texts` when the final wording arrives |
+| Email | `simulated` (logged, not sent) until a provider is configured | Admin > Settings > `email` |
+| Domain and branding | Test address, temporary design; app name, logo and colour | Admin > Settings > `branding`, `public_site_url`, then Regenerate QR codes |
+| Public QR page | Case ID plus region and number of units only; never user details, financial information or documents | Admin > Settings > `public_case_fields` |
+| Users per unit | Up to 5 accounts per unit, each with an own private case; the partner's task asks to confirm each extra user is authorised | Admin > Settings > `max_users_per_unit` |
+| Automations | Supabase-native (triggers, pg_cron, pg_net, Edge Functions) instead of n8n, on the technical lead's guidance; documented in the handover | – |
+
+Checked by `npm run verify:settings` (24 checks).
+
 ## Status
 
 | Day | Deliverable | State |
@@ -170,4 +190,5 @@ The verify scripts use `.env`, overridden by `.env.local` if that file exists. `
 | 6 | Partner portal: region, inquiries, cases, tasks, status changes, history | done; tested locally (28 checks, all 30 partners); hosted setup in `deploy/README.md` step 10 |
 | 7 | Customer registration and portal (AUT-05), two customer cases under one entity | done; tested locally (33 checks); hosted setup in `deploy/README.md` step 11 |
 | 8 | Pricing and value engine, versioned proposals, documents and consents (AUT-06) | done with placeholder pricing; tested locally (59 checks); hosted setup in `deploy/README.md` step 12 |
+| 8+ | Client pilot settings (ILS pricing, scoring/partner/region/settings screens, import review list, several users per unit) | done; tested locally (all 8 suites); hosted setup in `deploy/README.md` step 13 |
 | 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | next |
