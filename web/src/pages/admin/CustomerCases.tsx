@@ -1,5 +1,7 @@
 import { Alert, Anchor, Badge, Loader, Pagination, Stack, Table, Text, Title } from '@mantine/core';
 import { useCallback, useEffect, useState } from 'react';
+import { CustomerCaseDrawer } from '../../components/proposals/CustomerCaseDrawer';
+import { CUSTOMER_CASE_STATUS_LABEL } from '../../components/proposals/types';
 import { casePageUrl, supabase } from '../../lib/supabase';
 
 interface Row {
@@ -26,6 +28,7 @@ export function CustomerCaseList({ admin = false }: { admin?: boolean }) {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const { data, count, error: e } = await supabase.from('customer_case_overview').select('*', { count: 'exact' })
@@ -39,7 +42,7 @@ export function CustomerCaseList({ admin = false }: { admin?: boolean }) {
 
   return (
     <Stack>
-      <Text size="sm" c="dimmed">{total} customer cases</Text>
+      <Text size="sm" c="dimmed">{total} customer cases · click one to make or send a proposal</Text>
       {error && <Alert color="red">{error}</Alert>}
       {rows === null ? <Loader /> : rows.length === 0 ? <Text c="dimmed" size="sm">No customers yet.</Text> : (
         <Table striped>
@@ -54,11 +57,11 @@ export function CustomerCaseList({ admin = false }: { admin?: boolean }) {
           </Table.Thead>
           <Table.Tbody>
             {rows.map((r) => (
-              <Table.Tr key={r.id}>
+              <Table.Tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => setOpen(r.id)}>
                 <Table.Td>
                   <Text size="sm">{r.customer_name ?? r.customer_email}</Text>
                   <Text size="xs" c="dimmed">
-                    {r.customer_email && <Anchor href={`mailto:${r.customer_email}`} size="xs">{r.customer_email}</Anchor>}
+                    {r.customer_email && <Anchor href={`mailto:${r.customer_email}`} size="xs" onClick={(e) => e.stopPropagation()}>{r.customer_email}</Anchor>}
                     {r.customer_phone ? ` · ${r.customer_phone}` : ''}
                   </Text>
                 </Table.Td>
@@ -70,16 +73,17 @@ export function CustomerCaseList({ admin = false }: { admin?: boolean }) {
                   )}
                 </Table.Td>
                 <Table.Td>
-                  {r.public_slug ? <Anchor href={casePageUrl(r.public_slug)} target="_blank" size="sm">{r.case_number}</Anchor> : '–'}
+                  {r.public_slug ? <Anchor href={casePageUrl(r.public_slug)} target="_blank" size="sm" onClick={(e) => e.stopPropagation()}>{r.case_number}</Anchor> : '–'}
                 </Table.Td>
                 {admin && <Table.Td>{r.partner_name ?? <Badge color="orange">none</Badge>}</Table.Td>}
-                <Table.Td><Badge variant="light">{r.status}</Badge></Table.Td>
+                <Table.Td><Badge variant="light">{CUSTOMER_CASE_STATUS_LABEL[r.status] ?? r.status}</Badge></Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       )}
       {total > PAGE && <Pagination total={Math.ceil(total / PAGE)} value={page} onChange={setPage} />}
+      <CustomerCaseDrawer id={open} onClose={() => setOpen(null)} onChanged={load} />
     </Stack>
   );
 }

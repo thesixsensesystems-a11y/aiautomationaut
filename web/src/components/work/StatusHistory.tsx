@@ -2,7 +2,7 @@ import { Button, Group, Loader, Stack, Text, Textarea, Timeline } from '@mantine
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
-export type WorkTable = 'inquiries' | 'cases' | 'tasks';
+export type WorkTable = 'inquiries' | 'cases' | 'tasks' | 'customer_cases';
 
 interface StatusEvent {
   id: string;

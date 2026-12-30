@@ -105,6 +105,15 @@ Nothing to deploy outside the SQL Editor for this step.
 3. Authentication → URL Configuration: add `http://localhost:5173/register` (and later the real site address with `/register`) under **Redirect URLs**, so the confirmation link brings the customer back to the registration.
 4. Check: open a case page (`/c/<code>`) → **Start my personal case** → create an account → choose a unit → the customer lands on **My cases**. Do it with a second account and another unit of the same building: two separate cases. The partner sees both under **My customers**, with a task each; the admin under **Customers**.
 
+## 12. Turn on proposals, documents and consents (Day 8)
+
+1. **Only if `01` was run before 29 Dec:** run [`10_proposals.sql`](10_proposals.sql) once in the SQL Editor ("Run without RLS" if asked). The current `01` already includes it.
+2. Check as admin: **Pricing** shows the placeholder scenarios (Basic, Comfort, Complete). Replace them with the client's prices when they arrive; the editor refuses incomplete values.
+3. Check as partner: **My customers** → click a customer → adjust the assumptions, **Save as new version**, then **Send to customer**.
+4. Check as customer: **My cases** → **Open** → choose an option, tick the consent and accept. Upload a document; it shows for the partner too, never for another customer.
+
+Nothing to deploy outside the SQL Editor for this step: documents use the private `documents` bucket created in step 1.
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

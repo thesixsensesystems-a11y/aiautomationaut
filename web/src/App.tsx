@@ -6,6 +6,8 @@ import { AppLayout } from './components/AppLayout';
 import type { AppRole } from './lib/supabase';
 import { AdminCases } from './pages/admin/AdminCases';
 import { AdminCustomers, PartnerCustomers } from './pages/admin/CustomerCases';
+import { AdminPricing } from './pages/admin/AdminPricing';
+import { CustomerCasePage } from './pages/customer/CustomerCasePage';
 import { AdminHome } from './pages/admin/AdminHome';
 import { AdminImport } from './pages/admin/AdminImport';
 import { AdminInquiries } from './pages/admin/AdminInquiries';
@@ -56,6 +58,7 @@ export default function App() {
             <Route path="/admin/inquiries" element={<AdminInquiries />} />
             <Route path="/admin/tasks" element={<AdminTasks />} />
             <Route path="/admin/customers" element={<AdminCustomers />} />
+            <Route path="/admin/pricing" element={<AdminPricing />} />
             <Route path="/admin/partners" element={<AdminPartners />} />
           </Route>
           <Route element={<RequireRole role="partner"><AppLayout /></RequireRole>}>
@@ -67,6 +70,7 @@ export default function App() {
           </Route>
           <Route element={<RequireRole role="customer"><AppLayout /></RequireRole>}>
             <Route path="/customer" element={<CustomerHome />} />
+            <Route path="/customer/cases/:id" element={<CustomerCasePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

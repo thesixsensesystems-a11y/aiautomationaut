@@ -136,7 +136,27 @@ Rules enforced in the database:
 - A customer sees only its own customer cases, units, consents and profile, and no tasks, inquiries or other customers, also through the plain table API. It can change only its name and phone.
 - A partner sees its own customers (name, email, phone) under **My customers**; the admin sees all under **Customers**.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal and customer-portal checks.
+## Proposals, documents and consents (Day 8, AUT-06)
+
+**Pricing and value engine** (`price_proposal`): assumptions in, priced scenarios out. For each scenario:
+
+- price = (fixed fee + price per m² × area) × (1 − discount), plus VAT
+- saving per year = annual consumption × saving % for the current energy label × energy price
+- payback = price incl. VAT ÷ saving per year
+- net value = savings over N years (energy price rising each year) − price incl. VAT
+- energy label after = current label improved by the scenario's steps
+
+The values are **placeholders** in the `pricing` setting (Admin > Pricing) until the client's formulas arrive. Missing unit details are reported, never guessed.
+
+**Proposals (AUT-06)**: in **My customers** the partner opens a customer, sees the unit's details as defaults, may change area, consumption, label, energy price and discount (up to the maximum) and the options to offer, and sees the calculation live. **Save as new version** runs AUT-06: every change is a new version (v1, v2, …) that keeps its own assumptions and prices, so later price changes never alter it. Drafts are invisible to the customer. **Send** shares a version; an unanswered earlier one is replaced; the customer case moves to "proposal sent" and the "prepare a proposal" task is done.
+
+**The customer** opens its case, compares the options, and accepts one, which records its consent (text version, time, account; not a legal e-signature), or declines with a message. The partner gets a follow-up task either way; after acceptance no new version can be made.
+
+**Documents**: energy bill, floor plan, photo, quote or other (PDF, PNG, JPEG, up to 20 MB) in the private `documents` bucket under the customer case. The customer, its partner and the admin can open them; only the uploader can remove one.
+
+**Consents**: each customer sees its consents (registration, proposal acceptance) with text version and time.
+
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal and proposal checks.
 
 ## Status
 
@@ -149,4 +169,5 @@ The verify scripts use `.env`, overridden by `.env.local` if that file exists. `
 | 5 | Digital case, QR page (AUT-03), inquiry assignment (AUT-04) | done; tested locally (35 checks); cases and QR codes also on the hosted project |
 | 6 | Partner portal: region, inquiries, cases, tasks, status changes, history | done; tested locally (28 checks, all 30 partners); hosted setup in `deploy/README.md` step 10 |
 | 7 | Customer registration and portal (AUT-05), two customer cases under one entity | done; tested locally (33 checks); hosted setup in `deploy/README.md` step 11 |
-| 8 | Pricing and value engine, versioned proposals, documents and consents (AUT-06) | next |
+| 8 | Pricing and value engine, versioned proposals, documents and consents (AUT-06) | done with placeholder pricing; tested locally (59 checks); hosted setup in `deploy/README.md` step 12 |
+| 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | next |

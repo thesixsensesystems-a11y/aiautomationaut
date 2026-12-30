@@ -18,12 +18,13 @@
     "verify": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-setup.mjs",
     "verify:import": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-import.mjs",
     "verify:scoring": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-scoring.mjs",
-    "verify:all": "npm run verify && npm run verify:import && npm run verify:scoring && npm run verify:cases && npm run verify:partner && npm run verify:customer",
+    "verify:all": "npm run verify && npm run verify:import && npm run verify:scoring && npm run verify:cases && npm run verify:partner && npm run verify:customer && npm run verify:proposals",
     "dev": "npm run dev --workspace web",
     "build": "npm run build --workspace web",
     "verify:cases": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-cases.mjs",
     "verify:partner": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-partner.mjs",
-    "verify:customer": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-customer.mjs"
+    "verify:customer": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-customer.mjs",
+    "verify:proposals": "node --env-file=.env --env-file-if-exists=.env.local scripts/verify-proposals.mjs"
   },
   "devDependencies": {
     "@faker-js/faker": "^9.0.0",

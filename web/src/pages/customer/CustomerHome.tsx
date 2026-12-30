@@ -2,7 +2,7 @@ import {
   Alert, Anchor, Badge, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Text, TextInput, Title,
 } from '@mantine/core';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { CRITERION_LABEL } from '../../components/opportunities/types';
 import { casePageUrl, supabase } from '../../lib/supabase';
@@ -21,6 +21,9 @@ interface MyCase {
   unit_attributes: Record<string, unknown> | null;
   partner_name: string | null;
   partner_email: string | null;
+  proposal_status: string | null;
+  proposal_version: number | null;
+  document_count: number;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -119,7 +122,15 @@ export function CustomerHome() {
                       : c.case_number}
                     {' · registered '}{new Date(c.created_at).toLocaleDateString()}
                   </Text>
-                  <Text size="xs" c="dimmed">Proposals and documents will appear here.</Text>
+                  <Group mt="xs" justify="space-between">
+                    <Text size="sm">
+                      {c.proposal_status === 'sent' ? <Badge color="blue">Proposal v{c.proposal_version} waiting for you</Badge>
+                        : c.proposal_status === 'accepted' ? <Badge color="green">Proposal v{c.proposal_version} accepted</Badge>
+                        : <Text span size="sm" c="dimmed">Proposal in preparation</Text>}
+                      {c.document_count > 0 && <Text span size="xs" c="dimmed"> · {c.document_count} document(s)</Text>}
+                    </Text>
+                    <Button component={Link} to={`/customer/cases/${c.id}`} size="xs">Open</Button>
+                  </Group>
                 </Stack>
               </Card>
             );
