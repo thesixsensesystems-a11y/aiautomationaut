@@ -15,4 +15,5 @@ These inputs were due before Day 2. Placeholders are in place so the build can c
 | Fields allowed on the public QR page | Name, municipality, region, number of units (no address, score or partner) | `public_case_fields` row in `app_settings`; allowed values listed in its description |
 | Logo, colours, domain | Mantine defaults; QR codes point to `http://localhost:5173` | `web/src/main.tsx` theme; `public_site_url` in `app_settings`, then Admin > Cases > Regenerate QR codes |
 | Client-owned accounts: Supabase, frontend hosting, email provider, DNS, code repository, AI API | Local only | Deploy and link (`npx supabase link`) |
+| Email provider (SMTP) for sign-up and notification emails | Pilot project: email confirmation turned off, no SMTP | Set SMTP in Authentication → Emails, then turn Confirm email back on |
 | Approval to replace n8n with Supabase-native automation | Assumed approved | Confirm in writing |

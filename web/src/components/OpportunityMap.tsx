@@ -46,7 +46,7 @@ export function OpportunityMap({ points, selectedId, onSelect, height = 520 }: {
   }, [selectedId]);
 
   return (
-    <MapContainer center={[52.35, 5.4]} zoom={7} style={{ height, width: '100%' }} preferCanvas>
+    <MapContainer center={[52.35, 5.4]} zoom={7} style={{ height, width: '100%', zIndex: 0 }} preferCanvas>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

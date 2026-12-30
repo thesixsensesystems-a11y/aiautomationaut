@@ -1,38 +1,40 @@
-import { SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { useEffect, useState } from 'react';
-import { CountCard } from '../../components/CountCard';
+import { Group, Stack, Text, Title } from '@mantine/core';
+import { useCallback, useEffect, useState } from 'react';
 import { OpportunityExplorer } from '../../components/opportunities/OpportunityExplorer';
+import { InquiryDrawer } from '../../components/work/InquiryDrawer';
+import { PartnerSummaryCards, type PartnerSummary } from '../../components/work/PartnerSummaryCards';
+import { TaskList } from '../../components/work/TaskList';
 import { supabase } from '../../lib/supabase';
 
-interface PartnerRecord {
-  name: string;
-  regions: { code: string; name: string } | null;
-}
-
 export function PartnerHome() {
-  const [partner, setPartner] = useState<PartnerRecord | null>(null);
+  const [summary, setSummary] = useState<PartnerSummary | null>(null);
+  const [openInquiry, setOpenInquiry] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
 
-  useEffect(() => {
-    // RLS returns only the signed-in partner's own row
-    supabase
-      .from('partners')
-      .select('name, regions(code, name)')
-      .maybeSingle()
-      .then(({ data }) => setPartner(data as unknown as PartnerRecord));
+  // RLS returns only the signed-in partner's own row
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('partner_summary').select('*').maybeSingle();
+    setSummary(data as PartnerSummary | null);
   }, []);
+  useEffect(() => { load(); }, [load, version]);
+
+  const changed = () => setVersion((v) => v + 1);
 
   return (
     <Stack>
-      <Title order={2}>{partner?.name ?? 'My region'}</Title>
-      <Text c="dimmed">Region: {partner?.regions?.name ?? '…'}</Text>
-      <SimpleGrid cols={{ base: 2, md: 4 }}>
-        <CountCard table="entities" label="Entities in region" />
-        <CountCard table="cases" label="My cases" />
-        <CountCard table="inquiries" label="My inquiries" />
-        <CountCard table="tasks" label="My tasks" />
-      </SimpleGrid>
+      <div>
+        <Title order={2}>{summary?.name ?? 'My region'}</Title>
+        <Text c="dimmed">Region: {summary?.region_name ?? '…'}</Text>
+      </div>
+      <PartnerSummaryCards s={summary} />
+      <Group justify="space-between" mt="md">
+        <Title order={3}>To do</Title>
+        <Text size="sm" c="dimmed">Click a task to open its inquiry</Text>
+      </Group>
+      <TaskList key={version} compact onOpenInquiry={setOpenInquiry} onChanged={changed} />
       <Title order={3} mt="md">Opportunities in my region</Title>
       <OpportunityExplorer showRegionFilter={false} regionRank />
+      <InquiryDrawer id={openInquiry} onClose={() => setOpenInquiry(null)} onChanged={changed} />
     </Stack>
   );
 }

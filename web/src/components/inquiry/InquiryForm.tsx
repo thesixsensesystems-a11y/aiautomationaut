@@ -83,7 +83,7 @@ export function InquiryForm({ caseSlug, consent }: { caseSlug?: string; consent:
             <Text size="xs" c="dimmed" mb={6}>
               Click the map at your address. {point ? `Picked: ${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}` : ''}
             </Text>
-            <MapContainer center={[52.35, 5.4]} zoom={7} style={{ height: 280, width: '100%' }}>
+            <MapContainer center={[52.35, 5.4]} zoom={7} style={{ height: 280, width: '100%', zIndex: 0 }}>
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

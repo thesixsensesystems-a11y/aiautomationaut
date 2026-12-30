@@ -47,6 +47,7 @@ async function makeEntity(ref, entityAttrs, subunits) {
   }
   return e.id;
 }
+let importBatch = null; // set once the real import ran, removed in the cleanup
 const opp = async (id) => (await sql`select score::float, is_opportunity, score_breakdown from opportunities where entity_id = ${id}`)[0];
 
 try {
@@ -175,9 +176,7 @@ try {
   const [run] = aRescore.data ? await sql`select status from automation_runs where id = ${aRescore.data}` : [];
   check('admin rescore runs through the automation log', !aRescore.error && run?.status === 'succeeded', aRescore.error?.message);
 
-  await admin.storage.from('imports').remove([path]);
-  await sql`delete from automation_runs where event_key = ${'import:' + batch.id}`;
-  await sql`delete from import_batches where id = ${batch.id}`;
+  importBatch = { id: batch.id, path, admin };
 } finally {
   // put rules and threshold back exactly, whatever happened
   for (const [criterion, r] of Object.entries(rules.r)) {
@@ -186,6 +185,12 @@ try {
   }
   await sql`update app_settings set value = ${sql.json(threshold)} where key = 'opportunity_threshold' and value <> ${sql.json(threshold)}`;
   await sql`delete from entities where external_ref like ${PREFIX + '%'}`;
+  // the test import's batch goes after its entities, which point to it
+  if (importBatch) {
+    await sql`delete from automation_runs where automation = 'AUT-01' and payload ->> 'batch_id' = ${importBatch.id}`;
+    await sql`delete from import_batches where id = ${importBatch.id}`;
+    await importBatch.admin.storage.from('imports').remove([importBatch.path]);
+  }
   await sql`delete from automation_runs where automation = 'AUT-02' and created_at >= ${startedAt}`;
   await sql.end();
 }

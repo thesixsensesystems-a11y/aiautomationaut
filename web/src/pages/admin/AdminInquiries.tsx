@@ -1,5 +1,7 @@
 import { Alert, Anchor, Badge, Group, Loader, Pagination, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { useCallback, useEffect, useState } from 'react';
+import { InquiryDrawer } from '../../components/work/InquiryDrawer';
+import { INQUIRY_STATUS_COLOR } from '../../components/work/statuses';
 import { casePageUrl, supabase } from '../../lib/supabase';
 
 interface InquiryRow {
@@ -19,9 +21,7 @@ interface InquiryRow {
 }
 
 const PAGE = 25;
-const STATUS_COLOR: Record<string, string> = {
-  new: 'orange', assigned: 'blue', contacted: 'teal', converted: 'green', rejected: 'gray',
-};
+const STATUS_COLOR = INQUIRY_STATUS_COLOR;
 
 /** Website and QR-page inquiries (AUT-04). RLS decides which rows show. */
 export function InquiryList({ admin = false }: { admin?: boolean }) {
@@ -30,6 +30,7 @@ export function InquiryList({ admin = false }: { admin?: boolean }) {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     let q = supabase.from('inquiry_overview')
@@ -70,7 +71,7 @@ export function InquiryList({ admin = false }: { admin?: boolean }) {
           </Table.Thead>
           <Table.Tbody>
             {rows.map((i) => (
-              <Table.Tr key={i.id}>
+              <Table.Tr key={i.id} style={{ cursor: 'pointer' }} onClick={() => setOpenId(i.id)}>
                 <Table.Td>
                   <Text size="sm">{new Date(i.created_at).toLocaleString()}</Text>
                   <Text size="xs" c="dimmed">{i.source === 'qr_page' ? 'QR page' : 'Website'}</Text>
@@ -82,7 +83,8 @@ export function InquiryList({ admin = false }: { admin?: boolean }) {
                 </Table.Td>
                 <Table.Td>
                   {i.public_slug
-                    ? <Anchor href={casePageUrl(i.public_slug)} target="_blank" size="sm">{i.case_number}</Anchor>
+                    ? <Anchor href={casePageUrl(i.public_slug)} target="_blank" size="sm"
+                        onClick={(e) => e.stopPropagation()}>{i.case_number}</Anchor>
                     : <Text size="xs" c="dimmed">{i.address ?? '-'}</Text>}
                 </Table.Td>
                 <Table.Td>{i.region_code ?? '-'}</Table.Td>
@@ -94,6 +96,7 @@ export function InquiryList({ admin = false }: { admin?: boolean }) {
         </Table>
       )}
       {total > PAGE && <Pagination total={Math.ceil(total / PAGE)} value={page} onChange={setPage} />}
+      <InquiryDrawer id={openId} admin={admin} onClose={() => setOpenId(null)} onChanged={load} />
     </Stack>
   );
 }

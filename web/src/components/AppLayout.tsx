@@ -10,11 +10,16 @@ const NAV: Record<AppRole, { to: string; label: string }[]> = {
     { to: '/admin/map', label: 'Opportunities' },
     { to: '/admin/cases', label: 'Cases' },
     { to: '/admin/inquiries', label: 'Inquiries' },
+    { to: '/admin/tasks', label: 'Tasks' },
+    { to: '/admin/customers', label: 'Customers' },
+    { to: '/admin/partners', label: 'Partners' },
   ],
   partner: [
     { to: '/partner', label: 'My region' },
     { to: '/partner/cases', label: 'My cases' },
     { to: '/partner/inquiries', label: 'My inquiries' },
+    { to: '/partner/tasks', label: 'My tasks' },
+    { to: '/partner/customers', label: 'My customers' },
   ],
   customer: [{ to: '/customer', label: 'My cases' }],
 };

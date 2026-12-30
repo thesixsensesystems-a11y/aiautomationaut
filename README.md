@@ -104,7 +104,39 @@ Inquiries come from the case page (`/c/<slug>`) or the website form (`/inquiry`,
 
 The form records which consent text version was accepted. The same email sending the same form within 10 minutes is kept once; more than 5 inquiries per email per hour are refused. Admin > Inquiries shows all of them; partners see their own under My cases and My inquiries.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring and case/inquiry checks.
+## Partner portal (Day 6)
+
+Each partner signs in with its own account and works only on its own rows (row-level security):
+
+- **My region**: what is on its plate (new and open inquiries, open and overdue tasks, open cases, opportunities in the region), its to-do list and the ranked opportunities on the map.
+- **My inquiries / My cases**: open one to see the details, change its status with a note, add a note, and see its full history.
+- **My tasks**: follow-ups with due dates; overdue ones are marked.
+
+Rules enforced in the database:
+
+- A partner can change only the **status** of its own inquiries, cases and tasks. A guard trigger refuses any other column, also through the plain table API. An inquiry cannot go back to "new", and only an admin can cancel a task.
+- Every status change, partner change and note is written to `status_events`, with who and when.
+- Marking an inquiry contacted, converted or rejected closes its open follow-up task. Its case moves from new to contacted, and to in progress when the inquiry is converted.
+- The admin can **reassign** an inquiry (Inquiries > open one > Assign to partner). The old follow-up is cancelled and the new partner gets one.
+
+Admin > Partners shows all 30 partners side by side; Admin > Tasks shows partner follow-ups and admin tasks.
+
+## Customer registration and portal (Day 7, AUT-05)
+
+A building (entity) can have several units (sub-units), each with its own customer:
+
+1. The customer opens the building's case page (from its QR code) and clicks **Start my personal case** (`/register?case=<code>`).
+2. It creates an account (name, email, phone, password), chooses its unit and accepts the consent text. The accepted text is stored in `consents`.
+3. AUT-05 sets up the new customer case: it gives the case the building's partner, moves the building's case to in progress, converts the customer's own open inquiries on that case (closing their follow-ups) and creates a "New customer" task for the partner.
+4. **My cases** shows each of the customer's units with its details and its partner's contact address. Another unit can be added with the case code or link. Proposals and documents follow on Day 8.
+
+Rules enforced in the database:
+
+- One customer per unit. The unit list shows a taken unit as "already registered", never by whom. At most 10 units per account; only customer accounts can register.
+- A customer sees only its own customer cases, units, consents and profile, and no tasks, inquiries or other customers, also through the plain table API. It can change only its name and phone.
+- A partner sees its own customers (name, email, phone) under **My customers**; the admin sees all under **Customers**.
+
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal and customer-portal checks.
 
 ## Status
 
@@ -113,6 +145,8 @@ The verify scripts use `.env`, overridden by `.env.local` if that file exists. `
 | 1 | Project plan | done |
 | 2 | Environment, data model, login, roles, RLS, automation pattern, test data, 30 partners | done locally; the hosted Supabase project, email domain and Git remote wait for client accounts |
 | 3 | CSV/JSON import (AUT-01) | done locally with placeholder columns and duplicate rule; hosted setup in `deploy/README.md` |
-| 4 | Map filters, scoring (AUT-02), ranked opportunity list | built with placeholder rules; hosted setup in `deploy/README.md` step 7 |
-| 5 | Digital case, QR page (AUT-03), inquiry assignment (AUT-04) | built, not yet tested (local Docker down); hosted setup in `deploy/README.md` step 8 |
-| 6 | Partner portal | next |
+| 4 | Map filters, scoring (AUT-02), ranked opportunity list | done with placeholder rules; tested locally (25 checks) and on the hosted project |
+| 5 | Digital case, QR page (AUT-03), inquiry assignment (AUT-04) | done; tested locally (35 checks); cases and QR codes also on the hosted project |
+| 6 | Partner portal: region, inquiries, cases, tasks, status changes, history | done; tested locally (28 checks, all 30 partners); hosted setup in `deploy/README.md` step 10 |
+| 7 | Customer registration and portal (AUT-05), two customer cases under one entity | done; tested locally (33 checks); hosted setup in `deploy/README.md` step 11 |
+| 8 | Pricing and value engine, versioned proposals, documents and consents (AUT-06) | next |

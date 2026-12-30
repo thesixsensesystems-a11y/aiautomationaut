@@ -2225,6 +2225,762 @@ delete from public.cases c
    and not exists (select 1 from public.customer_cases cc where cc.case_id = c.id);
 
 
+-- ===== migration 20261227100000_partner_portal.sql =====
+-- Day 6: partner portal.
+--
+-- Partners already see only their own region, cases, inquiries and tasks
+-- (row-level security, Day 2). This migration adds what they need to work:
+--
+--   * Status changes with a note, through update_inquiry_status,
+--     update_case_status and update_task_status. A partner may change the
+--     status of its own rows and nothing else: a guard trigger refuses any
+--     other column, also through the plain table API.
+--   * add_note: a note on an inquiry, case or task without a status change.
+--   * public.status_events: the history of every status change, partner
+--     change and note, with who and when.
+--   * Follow-up: an inquiry marked contacted, converted or rejected closes its
+--     open follow-up task and moves its case along (new -> contacted,
+--     converted -> in_progress).
+--   * Admin: reassign_inquiry hands an inquiry to another partner, with a new
+--     follow-up task, and closes the old ones.
+--   * Views for the screens: task_overview and partner_summary.
+
+-- ---------------------------------------------------------------------------
+-- History
+-- ---------------------------------------------------------------------------
+create table public.status_events (
+  id            uuid primary key default gen_random_uuid(),
+  record_table  text not null check (record_table in ('inquiries', 'cases', 'tasks')),
+  record_id     uuid not null,
+  partner_id    uuid references public.partners (id) on delete set null,
+  old_status    text,
+  new_status    text,
+  note          text,
+  changed_by    uuid references auth.users (id) on delete set null,
+  changed_at    timestamptz not null default now()
+);
+create index status_events_record_idx on public.status_events (record_table, record_id, changed_at);
+create index status_events_partner_idx on public.status_events (partner_id);
+
+alter table public.status_events enable row level security;
+create policy "admin reads events" on public.status_events
+  for select to authenticated using (public.is_admin());
+create policy "partner reads own events" on public.status_events
+  for select to authenticated using (partner_id = public.current_partner_id());
+
+grant select on public.status_events to authenticated;
+grant all on public.status_events to service_role;
+
+-- The note of the current change, set by the status functions for this
+-- transaction only and read by the history trigger
+create or replace function automation.current_note()
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select nullif(btrim(current_setting('app.status_note', true)), '');
+$$;
+
+create or replace function automation.on_status_changed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_note text := automation.current_note();
+begin
+  if tg_table_name in ('inquiries', 'cases') and old.partner_id is distinct from new.partner_id then
+    v_note := concat_ws(' · ', v_note,
+      format('Partner: %s → %s',
+        coalesce((select name from public.partners where id = old.partner_id), 'none'),
+        coalesce((select name from public.partners where id = new.partner_id), 'none')));
+  end if;
+  insert into public.status_events (record_table, record_id, partner_id, old_status, new_status, note, changed_by)
+  values (tg_table_name, new.id, new.partner_id, old.status::text, new.status::text, v_note, auth.uid());
+  return null;
+end;
+$$;
+
+create trigger a_inquiries_status_event
+  after update on public.inquiries
+  for each row
+  when (old.status is distinct from new.status or old.partner_id is distinct from new.partner_id)
+  execute function automation.on_status_changed();
+create trigger a_cases_status_event
+  after update on public.cases
+  for each row
+  when (old.status is distinct from new.status or old.partner_id is distinct from new.partner_id)
+  execute function automation.on_status_changed();
+create trigger a_tasks_status_event
+  after update on public.tasks
+  for each row
+  when (old.status is distinct from new.status)
+  execute function automation.on_status_changed();
+
+-- ---------------------------------------------------------------------------
+-- Guard: through the API a partner changes only the status of its own rows.
+-- Arguments: the columns a partner may change. Functions that run as their
+-- owner (automations, admin actions) are not affected.
+-- ---------------------------------------------------------------------------
+create or replace function public.guard_partner_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user <> 'authenticated' or public.is_admin() then
+    return new;
+  end if;
+  if (to_jsonb(new) - tg_argv - 'updated_at') is distinct from (to_jsonb(old) - tg_argv - 'updated_at') then
+    raise exception 'A partner can only change the status' using errcode = '42501';
+  end if;
+  if tg_table_name = 'inquiries' and new.status::text = 'new' then
+    raise exception 'An inquiry cannot be set back to new' using errcode = '22023';
+  end if;
+  if tg_table_name = 'tasks' and new.status::text = 'cancelled' then
+    raise exception 'Only an admin can cancel a task' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger guard_partner_update before update on public.inquiries
+  for each row execute function public.guard_partner_update('status');
+create trigger guard_partner_update before update on public.cases
+  for each row execute function public.guard_partner_update('status');
+create trigger guard_partner_update before update on public.tasks
+  for each row execute function public.guard_partner_update('status');
+
+-- ---------------------------------------------------------------------------
+-- Follow-up when a partner handles an inquiry
+-- ---------------------------------------------------------------------------
+create or replace function automation.on_inquiry_handled()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_note text := automation.current_note();
+begin
+  if new.status not in ('contacted', 'converted', 'rejected') then
+    return null;
+  end if;
+  perform set_config('app.status_note', format('Automatic: inquiry %s', new.status), true);
+
+  update public.tasks set status = 'done'
+   where related_table = 'inquiries' and related_id = new.id and status = 'open';
+
+  if new.case_id is not null and new.status in ('contacted', 'converted') then
+    update public.cases
+       set status = case when new.status = 'converted' then 'in_progress'::public.case_status
+                         else 'contacted'::public.case_status end
+     where id = new.case_id
+       and (status = 'new' or (new.status = 'converted' and status = 'contacted'));
+  end if;
+
+  perform set_config('app.status_note', coalesce(v_note, ''), true);
+  return null;
+end;
+$$;
+
+create trigger b_inquiries_follow_up
+  after update of status on public.inquiries
+  for each row
+  when (old.status is distinct from new.status)
+  execute function automation.on_inquiry_handled();
+
+-- ---------------------------------------------------------------------------
+-- Status functions (run as the caller: row-level security and the guard apply)
+-- ---------------------------------------------------------------------------
+create or replace function public.update_inquiry_status(p_id uuid, p_status public.inquiry_status, p_note text default null)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('app.status_note', coalesce(p_note, ''), true);
+  update public.inquiries set status = p_status where id = p_id;
+  if not found then
+    raise exception 'Inquiry not found' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+create or replace function public.update_case_status(p_id uuid, p_status public.case_status, p_note text default null)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('app.status_note', coalesce(p_note, ''), true);
+  update public.cases set status = p_status where id = p_id;
+  if not found then
+    raise exception 'Case not found' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+create or replace function public.update_task_status(p_id uuid, p_status public.task_status, p_note text default null)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('app.status_note', coalesce(p_note, ''), true);
+  update public.tasks set status = p_status where id = p_id;
+  if not found then
+    raise exception 'Task not found' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+-- A note without a status change, on a row the caller may see
+create or replace function public.add_note(p_table text, p_id uuid, p_note text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_partner uuid;
+  v_status  text;
+  v_found   boolean;
+  v_id      uuid;
+begin
+  if p_table not in ('inquiries', 'cases', 'tasks') then
+    raise exception 'Notes can be added to inquiries, cases and tasks';
+  end if;
+  if nullif(btrim(coalesce(p_note, '')), '') is null or length(p_note) > 4000 then
+    raise exception 'Write a note of at most 4000 characters';
+  end if;
+  execute format('select true, partner_id, status::text from public.%I where id = $1', p_table)
+     into v_found, v_partner, v_status using p_id;
+  if not coalesce(v_found, false)
+     or not (public.is_admin() or (v_partner is not null and v_partner = public.current_partner_id())) then
+    raise exception '% not found',
+      case p_table when 'inquiries' then 'Inquiry' when 'cases' then 'Case' else 'Task' end
+      using errcode = 'P0002';
+  end if;
+  insert into public.status_events (record_table, record_id, partner_id, old_status, new_status, note, changed_by)
+  values (p_table, p_id, v_partner, v_status, v_status, btrim(p_note), auth.uid())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Admin: hand an inquiry to another partner (or assign an unassigned one)
+-- ---------------------------------------------------------------------------
+create or replace function public.reassign_inquiry(p_id uuid, p_partner_id uuid, p_note text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_inq     public.inquiries;
+  v_partner public.partners;
+  v_case    text;
+  v_hours   int;
+begin
+  if not public.is_admin() then
+    raise exception 'Only an admin can reassign inquiries' using errcode = '42501';
+  end if;
+  select * into v_inq from public.inquiries where id = p_id for update;
+  if v_inq.id is null then
+    raise exception 'Inquiry not found' using errcode = 'P0002';
+  end if;
+  select * into v_partner from public.partners where id = p_partner_id and active;
+  if v_partner.id is null then
+    raise exception 'Choose an active partner';
+  end if;
+  if v_inq.partner_id is not distinct from p_partner_id then
+    return;
+  end if;
+
+  perform set_config('app.status_note', coalesce(p_note, ''), true);
+  -- the old partner's follow-up is cancelled; the admin's "assign" task is done
+  update public.tasks
+     set status = case when assignee_role = 'admin' then 'done'::public.task_status
+                       else 'cancelled'::public.task_status end
+   where related_table = 'inquiries' and related_id = p_id and status = 'open';
+
+  update public.inquiries
+     set partner_id = p_partner_id,
+         region_id  = coalesce(region_id, v_partner.region_id),
+         status     = case when status = 'new' then 'assigned'::public.inquiry_status else status end
+   where id = p_id;
+
+  select case_number into v_case from public.cases where id = v_inq.case_id;
+  select (value #>> '{}')::int into v_hours from public.app_settings where key = 'inquiry_due_hours';
+  insert into public.tasks (title, description, assignee_role, partner_id, related_table, related_id, due_at)
+  values (
+    format('Contact %s about their inquiry', v_inq.name),
+    concat_ws(E'\n',
+      'Case ' || v_case,
+      'Email: ' || v_inq.email,
+      'Phone: ' || v_inq.phone,
+      'Address: ' || v_inq.address,
+      'Message: ' || v_inq.message,
+      'Reassigned by the admin' || coalesce(': ' || nullif(btrim(p_note), ''), '')),
+    'partner', p_partner_id, 'inquiries', p_id,
+    now() + make_interval(hours => coalesce(v_hours, 48)));
+end;
+$$;
+
+revoke execute on function
+  public.update_inquiry_status(uuid, public.inquiry_status, text),
+  public.update_case_status(uuid, public.case_status, text),
+  public.update_task_status(uuid, public.task_status, text),
+  public.add_note(text, uuid, text),
+  public.reassign_inquiry(uuid, uuid, text)
+  from public, anon;
+grant execute on function
+  public.update_inquiry_status(uuid, public.inquiry_status, text),
+  public.update_case_status(uuid, public.case_status, text),
+  public.update_task_status(uuid, public.task_status, text),
+  public.add_note(text, uuid, text),
+  public.reassign_inquiry(uuid, uuid, text)
+  to authenticated, service_role;
+revoke execute on function public.guard_partner_update() from public, anon;
+
+-- ---------------------------------------------------------------------------
+-- Views for the screens (RLS applies: security_invoker)
+-- ---------------------------------------------------------------------------
+create view public.task_overview
+with (security_invoker = true) as
+select
+  t.id,
+  t.title,
+  t.description,
+  t.assignee_role,
+  t.partner_id,
+  p.name as partner_name,
+  t.related_table,
+  t.related_id,
+  t.due_at,
+  t.status,
+  t.escalation_level,
+  t.created_at,
+  t.updated_at,
+  (t.status = 'open' and t.due_at < now()) as overdue,
+  case t.related_table
+    when 'inquiries' then (select i.name from public.inquiries i where i.id = t.related_id)
+    when 'cases'     then (select c.case_number from public.cases c where c.id = t.related_id)
+  end as related_label
+from public.tasks t
+left join public.partners p on p.id = t.partner_id;
+
+-- One row per partner: what is on its plate. An admin sees all partners, a
+-- partner only itself.
+create view public.partner_summary
+with (security_invoker = true) as
+select
+  p.id    as partner_id,
+  p.name,
+  p.email,
+  p.active,
+  p.region_id,
+  r.code  as region_code,
+  r.name  as region_name,
+  (select count(*) from public.entities e where e.region_id = p.region_id)::int as entities,
+  (select count(*) from public.opportunities o join public.entities e on e.id = o.entity_id
+    where e.region_id = p.region_id and o.is_opportunity)::int                  as opportunities,
+  (select count(*) from public.cases c where c.partner_id = p.id)::int           as cases,
+  (select count(*) from public.cases c
+    where c.partner_id = p.id and c.status in ('new', 'contacted', 'in_progress'))::int as open_cases,
+  (select count(*) from public.inquiries i
+    where i.partner_id = p.id and i.status = 'assigned')::int                    as new_inquiries,
+  (select count(*) from public.inquiries i
+    where i.partner_id = p.id and i.status in ('assigned', 'contacted'))::int    as open_inquiries,
+  (select count(*) from public.tasks t
+    where t.partner_id = p.id and t.status = 'open')::int                        as open_tasks,
+  (select count(*) from public.tasks t
+    where t.partner_id = p.id and t.status = 'open' and t.due_at < now())::int   as overdue_tasks
+from public.partners p
+left join public.regions r on r.id = p.region_id;
+
+grant select on public.task_overview, public.partner_summary to authenticated, service_role;
+
+grant execute on all functions in schema automation to service_role;
+
+
+-- ===== migration 20261228100000_customer_cases.sql =====
+-- Day 7: customer registration and portal; individual customer cases under a
+-- shared entity (AUT-05).
+--
+-- A visitor opens a case page (QR code), creates an account and claims its
+-- own unit (sub-unit) of that entity. Each customer gets its own customer
+-- case; several customers can each have one under the same entity, and none of
+-- them sees another's case, unit or details.
+--
+--   get_case_units(slug)      the units of a case, and whether each is taken
+--   register_customer_case    claims a unit for the signed-in customer and
+--                             records the accepted consent text
+--   AUT-05 (trigger)          gives the new customer case its partner, moves
+--                             the case to in progress, converts the
+--                             customer's open inquiries on that case and
+--                             creates a follow-up task for the partner
+--   my_cases()                the customer's own cases with partner contact
+--   customer_case_overview    the list for partners and the admin
+
+-- The phone number given at sign-up goes into the profile too
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, email, full_name, phone, role)
+  values (
+    new.id,
+    new.email,
+    nullif(btrim(new.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(btrim(new.raw_user_meta_data ->> 'phone'), ''),
+    coalesce((new.raw_app_meta_data ->> 'role')::public.app_role, 'customer')
+  );
+  return new;
+end;
+$$;
+
+-- A partner reads the profile (name, email, phone) of its own customers
+create policy "partner reads own customers" on public.profiles
+  for select to authenticated
+  using (exists (
+    select 1 from public.customer_cases cc
+     where cc.customer_id = profiles.id and cc.partner_id = public.current_partner_id()));
+
+-- ---------------------------------------------------------------------------
+-- Registration
+-- ---------------------------------------------------------------------------
+-- The units of the case behind a QR code. "taken" says only that some other
+-- customer has registered it, never who.
+create or replace function public.get_case_units(p_slug text)
+returns table (id uuid, name text, external_ref text, taken boolean, mine boolean)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in first' using errcode = '42501';
+  end if;
+  return query
+    select s.id, coalesce(s.name, 'Unit ' || s.external_ref), s.external_ref,
+           exists (select 1 from public.customer_cases cc
+                    where cc.subunit_id = s.id and cc.customer_id <> auth.uid()),
+           exists (select 1 from public.customer_cases cc
+                    where cc.subunit_id = s.id and cc.customer_id = auth.uid())
+      from public.cases c
+      join public.subunits s on s.entity_id = c.entity_id
+     where c.public_slug = p_slug
+     order by s.external_ref;
+end;
+$$;
+
+create or replace function public.register_customer_case(
+  p_slug            text,
+  p_subunit_id      uuid,
+  p_consent_text_id uuid,
+  p_full_name       text default null,
+  p_phone           text default null)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_user  uuid := auth.uid();
+  v_case  public.cases;
+  v_id    uuid;
+begin
+  if v_user is null then
+    raise exception 'Sign in first' using errcode = '42501';
+  end if;
+  if public.current_app_role() is distinct from 'customer' then
+    raise exception 'Only a customer account can register a unit' using errcode = '42501';
+  end if;
+
+  select * into v_case from public.cases where public_slug = p_slug;
+  if v_case.id is null then
+    raise exception 'This case page does not exist';
+  end if;
+  if not exists (select 1 from public.subunits s where s.id = p_subunit_id and s.entity_id = v_case.entity_id) then
+    raise exception 'Choose one of the units of this building';
+  end if;
+  if not exists (select 1 from public.consent_texts t
+                  where t.id = p_consent_text_id and t.active and t.consent_type = 'data_processing') then
+    raise exception 'Please accept the consent text';
+  end if;
+
+  -- already mine: nothing new
+  select id into v_id from public.customer_cases where customer_id = v_user and subunit_id = p_subunit_id;
+  if v_id is not null then
+    return v_id;
+  end if;
+  if exists (select 1 from public.customer_cases where subunit_id = p_subunit_id) then
+    raise exception 'This unit is already registered. Please contact your partner if this is your unit.';
+  end if;
+  if (select count(*) from public.customer_cases where customer_id = v_user) >= 10 then
+    raise exception 'You have reached the maximum number of units for one account';
+  end if;
+
+  update public.profiles
+     set full_name = coalesce(nullif(btrim(p_full_name), ''), full_name),
+         phone     = coalesce(nullif(btrim(p_phone), ''), phone)
+   where id = v_user;
+
+  -- AUT-05 runs from the insert trigger
+  insert into public.customer_cases (entity_id, subunit_id, customer_id, case_id)
+  values (v_case.entity_id, p_subunit_id, v_user, v_case.id)
+  returning id into v_id;
+
+  insert into public.consents (customer_case_id, user_id, consent_text_id)
+  values (v_id, v_user, p_consent_text_id);
+
+  return v_id;
+end;
+$$;
+
+revoke execute on function public.get_case_units(text),
+  public.register_customer_case(text, uuid, uuid, text, text) from public, anon;
+grant execute on function public.get_case_units(text),
+  public.register_customer_case(text, uuid, uuid, text, text) to authenticated, service_role;
+
+-- ===========================================================================
+-- AUT-05: set up a new customer case
+-- ===========================================================================
+create or replace function automation.aut05_customer_case(p_run uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_cc        public.customer_cases;
+  v_case      public.cases;
+  v_profile   public.profiles;
+  v_unit      text;
+  v_partner   uuid;
+  v_hours     int;
+  v_converted int := 0;
+begin
+  select cc.* into v_cc from public.customer_cases cc
+   where cc.id = (select (payload ->> 'customer_case_id')::uuid from public.automation_runs where id = p_run)
+     for update;
+  if v_cc.id is null then
+    return jsonb_build_object('skipped', 'customer case not found');
+  end if;
+  select * into v_case from public.cases where id = v_cc.case_id;
+  select * into v_profile from public.profiles where id = v_cc.customer_id;
+  select coalesce(s.name, 'Unit ' || s.external_ref) into v_unit from public.subunits s where s.id = v_cc.subunit_id;
+
+  -- the case's partner, otherwise the partner of the entity's region
+  v_partner := v_cc.partner_id;
+  if v_partner is null then
+    select p.id into v_partner from public.partners p where p.id = v_case.partner_id and p.active;
+  end if;
+  if v_partner is null then
+    select p.id into v_partner
+      from public.entities e join public.partners p on p.region_id = e.region_id and p.active
+     where e.id = v_cc.entity_id
+     order by p.created_at, p.id limit 1;
+  end if;
+  update public.customer_cases set partner_id = v_partner where id = v_cc.id;
+
+  perform set_config('app.status_note', format('Automatic: customer %s registered %s',
+    coalesce(v_profile.full_name, v_profile.email), v_unit), true);
+
+  -- the case is now being worked on
+  if v_case.id is not null then
+    update public.cases set status = 'in_progress', partner_id = coalesce(partner_id, v_partner)
+     where id = v_case.id and status in ('new', 'contacted');
+  end if;
+
+  -- the customer's open inquiries on this case are converted (closes their tasks)
+  with conv as (
+    update public.inquiries i set status = 'converted'
+     where i.case_id = v_case.id and lower(i.email) = lower(v_profile.email)
+       and i.status in ('new', 'assigned', 'contacted')
+    returning 1
+  )
+  select count(*) into v_converted from conv;
+
+  if v_partner is not null then
+    select (value #>> '{}')::int into v_hours from public.app_settings where key = 'inquiry_due_hours';
+    insert into public.tasks (title, description, assignee_role, partner_id, related_table, related_id, due_at)
+    values (
+      format('New customer: %s (%s)', coalesce(v_profile.full_name, v_profile.email), v_unit),
+      concat_ws(E'\n',
+        'Case ' || v_case.case_number,
+        'Unit: ' || v_unit,
+        'Email: ' || v_profile.email,
+        'Phone: ' || v_profile.phone,
+        'Prepare a proposal for this customer.'),
+      'partner', v_partner, 'customer_cases', v_cc.id,
+      now() + make_interval(hours => coalesce(v_hours, 48)));
+  else
+    insert into public.tasks (title, description, assignee_role, related_table, related_id)
+    values (
+      format('Assign the customer case of %s', coalesce(v_profile.full_name, v_profile.email)),
+      format('No active partner for case %s, unit %s.', coalesce(v_case.case_number, '-'), v_unit),
+      'admin', 'customer_cases', v_cc.id);
+  end if;
+
+  perform set_config('app.status_note', '', true);
+  return jsonb_build_object('partner_id', v_partner, 'inquiries_converted', v_converted);
+end;
+$$;
+
+insert into automation.handlers (automation, kind, target, description)
+values ('AUT-05', 'sql', 'automation.aut05_customer_case', 'Sets up a new customer case: partner, case status, inquiries, task');
+
+create or replace function automation.on_customer_case_created()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform automation.run('AUT-05', 'customer_case:' || new.id, jsonb_build_object('customer_case_id', new.id));
+  return null;
+end;
+$$;
+
+create trigger customer_cases_setup_on_insert
+  after insert on public.customer_cases
+  for each row execute function automation.on_customer_case_created();
+
+-- ---------------------------------------------------------------------------
+-- What the customer sees: its own cases, with its partner's contact details
+-- ---------------------------------------------------------------------------
+create or replace function public.my_cases()
+returns table (
+  id uuid, status public.customer_case_status, created_at timestamptz,
+  case_number text, public_slug text,
+  entity_name text, address text, postal_code text, municipality text,
+  unit_name text, unit_attributes jsonb,
+  partner_name text, partner_email text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select cc.id, cc.status, cc.created_at,
+         c.case_number, c.public_slug,
+         e.name, e.address, e.postal_code, e.municipality,
+         coalesce(s.name, 'Unit ' || s.external_ref), s.attributes,
+         p.name, p.email
+    from public.customer_cases cc
+    join public.entities e on e.id = cc.entity_id
+    left join public.subunits s on s.id = cc.subunit_id
+    left join public.cases c on c.id = cc.case_id
+    left join public.partners p on p.id = cc.partner_id
+   where cc.customer_id = auth.uid()
+   order by cc.created_at;
+$$;
+revoke execute on function public.my_cases() from public, anon;
+grant execute on function public.my_cases() to authenticated, service_role;
+
+-- What partners and the admin see (RLS applies: security_invoker)
+create view public.customer_case_overview
+with (security_invoker = true) as
+select
+  cc.id,
+  cc.status,
+  cc.created_at,
+  cc.customer_id,
+  pr.full_name as customer_name,
+  pr.email     as customer_email,
+  pr.phone     as customer_phone,
+  cc.entity_id,
+  e.name       as entity_name,
+  e.address,
+  e.municipality,
+  cc.subunit_id,
+  coalesce(s.name, 'Unit ' || s.external_ref) as unit_name,
+  cc.case_id,
+  c.case_number,
+  c.public_slug,
+  cc.partner_id,
+  p.name       as partner_name,
+  (select count(*) from public.customer_cases o where o.entity_id = cc.entity_id)::int as customers_in_entity
+from public.customer_cases cc
+join public.entities e on e.id = cc.entity_id
+left join public.profiles pr on pr.id = cc.customer_id
+left join public.subunits s on s.id = cc.subunit_id
+left join public.cases c on c.id = cc.case_id
+left join public.partners p on p.id = cc.partner_id;
+
+grant select on public.customer_case_overview to authenticated, service_role;
+
+-- Customer cases in the partner summary
+create or replace view public.partner_summary
+with (security_invoker = true) as
+select
+  p.id    as partner_id,
+  p.name,
+  p.email,
+  p.active,
+  p.region_id,
+  r.code  as region_code,
+  r.name  as region_name,
+  (select count(*) from public.entities e where e.region_id = p.region_id)::int as entities,
+  (select count(*) from public.opportunities o join public.entities e on e.id = o.entity_id
+    where e.region_id = p.region_id and o.is_opportunity)::int                  as opportunities,
+  (select count(*) from public.cases c where c.partner_id = p.id)::int           as cases,
+  (select count(*) from public.cases c
+    where c.partner_id = p.id and c.status in ('new', 'contacted', 'in_progress'))::int as open_cases,
+  (select count(*) from public.inquiries i
+    where i.partner_id = p.id and i.status = 'assigned')::int                    as new_inquiries,
+  (select count(*) from public.inquiries i
+    where i.partner_id = p.id and i.status in ('assigned', 'contacted'))::int    as open_inquiries,
+  (select count(*) from public.tasks t
+    where t.partner_id = p.id and t.status = 'open')::int                        as open_tasks,
+  (select count(*) from public.tasks t
+    where t.partner_id = p.id and t.status = 'open' and t.due_at < now())::int   as overdue_tasks,
+  (select count(*) from public.customer_cases cc where cc.partner_id = p.id)::int as customer_cases
+from public.partners p
+left join public.regions r on r.id = p.region_id;
+
+-- task_overview: label customer-case tasks too
+create or replace view public.task_overview
+with (security_invoker = true) as
+select
+  t.id,
+  t.title,
+  t.description,
+  t.assignee_role,
+  t.partner_id,
+  p.name as partner_name,
+  t.related_table,
+  t.related_id,
+  t.due_at,
+  t.status,
+  t.escalation_level,
+  t.created_at,
+  t.updated_at,
+  (t.status = 'open' and t.due_at < now()) as overdue,
+  case t.related_table
+    when 'inquiries'      then (select i.name from public.inquiries i where i.id = t.related_id)
+    when 'cases'          then (select c.case_number from public.cases c where c.id = t.related_id)
+    when 'customer_cases' then (select coalesce(pr.full_name, pr.email)
+                                  from public.customer_cases cc join public.profiles pr on pr.id = cc.customer_id
+                                 where cc.id = t.related_id)
+  end as related_label
+from public.tasks t
+left join public.partners p on p.id = t.partner_id;
+
+grant execute on all functions in schema automation to service_role;
+
+
 -- ===== seed.sql =====
 -- Local seed data, loaded by `supabase db reset`.
 -- Everything here is a PLACEHOLDER until the client inputs arrive
@@ -2306,7 +3062,9 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('20261223100000', 'import'),
   ('20261224100000', 'scoring'),
   ('20261225100000', 'cases_inquiries'),
-  ('20261225110000', 'fix_missing_scores')
+  ('20261225110000', 'fix_missing_scores'),
+  ('20261227100000', 'partner_portal'),
+  ('20261228100000', 'customer_cases')
 on conflict (version) do nothing;
 
 commit;

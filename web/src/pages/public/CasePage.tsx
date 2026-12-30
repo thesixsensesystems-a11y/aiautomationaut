@@ -1,6 +1,6 @@
-import { Alert, Card, Center, Container, Group, Image, Loader, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Button, Card, Center, Container, Group, Image, Loader, Stack, Table, Text, Title } from '@mantine/core';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { InquiryForm, type ConsentText } from '../../components/inquiry/InquiryForm';
 import { qrUrl, supabase } from '../../lib/supabase';
 
@@ -78,6 +78,15 @@ export function CasePage() {
             </Table>
           </Card>
         )}
+        <Card withBorder>
+          <Group justify="space-between">
+            <div>
+              <Title order={4}>Do you live or work here?</Title>
+              <Text size="sm" c="dimmed">Create an account for your own unit and get a personal proposal.</Text>
+            </div>
+            <Button component={Link} to={`/register?case=${encodeURIComponent(data.slug)}`}>Start my personal case</Button>
+          </Group>
+        </Card>
         <Card withBorder>
           <Title order={4} mb="sm">Interested? Send us your details</Title>
           <InquiryForm caseSlug={data.slug} consent={data.consent} />

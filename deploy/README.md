@@ -86,6 +86,25 @@ QR runs that cannot reach the function are retried three times and then show up 
 
 **Only if `01` was run before this fix:** run [`07_fix_missing_scores.sql`](07_fix_missing_scores.sql) once in the SQL Editor ("Run without RLS" if asked). It corrects the scoring formula, rescores every entity, and removes the cases that the wrong scores created (only untouched cases of entities that are not opportunities).
 
+## 10. Turn on the partner portal (Day 6)
+
+1. **Only if `01` was run before 27 Dec:** run [`08_partner_portal.sql`](08_partner_portal.sql) once in the SQL Editor ("Run without RLS" if asked). The current `01` already includes it.
+2. Check as a partner: sign in as `partner05@example.test`. **My region** shows the counts and to-do list; open an inquiry under **My inquiries**, set it to contacted with a note, and its follow-up task closes. The note shows in the history.
+3. Check as admin: **Partners** lists all 30; **Inquiries** → open one → **Assign to partner** moves it to another partner.
+
+Nothing to deploy outside the SQL Editor for this step.
+
+## 11. Turn on customer registration and the customer portal (Day 7)
+
+1. **Only if `01` was run before 28 Dec:** run [`09_customer_portal.sql`](09_customer_portal.sql) once in the SQL Editor ("Run without RLS" if asked). The current `01` already includes it.
+2. **Email confirmation.** Hosted projects ask new accounts to confirm their email, and Supabase's built-in mailer only delivers to the project's own team members, a few emails per hour. Until the client's email provider is set up (Authentication → Emails → SMTP Settings), pick one:
+   - for the pilot demo: Authentication → Sign In / Providers → Email → turn off **Confirm email**, or
+   - keep it on and test only with team members' addresses.
+
+   Pilot project (30 Dec): **Confirm email is off**. Turn it back on once SMTP is set up (Gmail SMTP with an app password, or the client's provider).
+3. Authentication → URL Configuration: add `http://localhost:5173/register` (and later the real site address with `/register`) under **Redirect URLs**, so the confirmation link brings the customer back to the registration.
+4. Check: open a case page (`/c/<code>`) → **Start my personal case** → create an account → choose a unit → the customer lands on **My cases**. Do it with a second account and another unit of the same building: two separate cases. The partner sees both under **My customers**, with a task each; the admin under **Customers**.
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

@@ -1,8 +1,11 @@
 import {
-  Alert, Anchor, Badge, Button, Group, Image, Loader, Pagination, Stack, Table, Text, TextInput, Title,
+  Alert, Anchor, Badge, Button, Group, Image, Loader, Pagination, Select, Stack, Table, Text, TextInput, Title,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useCallback, useEffect, useState } from 'react';
+import { CaseDrawer } from '../../components/work/CaseDrawer';
+import { CASE_STATUSES, CASE_STATUS_COLOR } from '../../components/work/statuses';
+import { InquiryDrawer } from '../../components/work/InquiryDrawer';
 import { casePageUrl, qrUrl, supabase } from '../../lib/supabase';
 
 interface CaseRow {
@@ -34,17 +37,21 @@ export function CaseList({ admin = false }: { admin?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [openCase, setOpenCase] = useState<string | null>(null);
+  const [openInquiry, setOpenInquiry] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     let q = supabase.from('case_overview').select(COLUMNS, { count: 'exact' })
       .order('case_number').range((page - 1) * PAGE, page * PAGE - 1);
     const term = query.trim().replace(/[\\%_,()]/g, (c) => `\\${c}`);
     if (term) q = q.or(`case_number.ilike.%${term}%,name.ilike.%${term}%,municipality.ilike.%${term}%`);
+    if (status) q = q.eq('status', status);
     const { data, count, error: e } = await q;
     if (e) setError(e.message);
     setRows((data as CaseRow[] | null) ?? []);
     setTotal(count ?? 0);
-  }, [page, query]);
+  }, [page, query, status]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -59,8 +66,12 @@ export function CaseList({ admin = false }: { admin?: boolean }) {
   return (
     <Stack>
       <Group justify="space-between">
-        <TextInput placeholder="Search case number, name, municipality" w={340} value={search}
-          onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} />
+        <Group>
+          <TextInput placeholder="Search case number, name, municipality" w={320} value={search}
+            onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} />
+          <Select placeholder="All statuses" clearable w={170} data={CASE_STATUSES} value={status}
+            onChange={(v) => { setStatus(v); setPage(1); }} />
+        </Group>
         <Group>
           <Text size="sm" c="dimmed">{total} cases</Text>
           {admin && <Button variant="light" loading={busy} onClick={regenerate}>Regenerate QR codes</Button>}
@@ -84,16 +95,19 @@ export function CaseList({ admin = false }: { admin?: boolean }) {
           </Table.Thead>
           <Table.Tbody>
             {rows.map((c) => (
-              <Table.Tr key={c.id}>
+              <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => setOpenCase(c.id)}>
                 <Table.Td>
                   {c.qr_path
-                    ? <Anchor href={qrUrl(c.qr_path)} download={`${c.case_number}.svg`} target="_blank">
+                    ? <Anchor href={qrUrl(c.qr_path)} download={`${c.case_number}.svg`} target="_blank"
+                        onClick={(e) => e.stopPropagation()}>
                         <Image src={qrUrl(c.qr_path)} w={44} h={44} alt={`QR ${c.case_number}`} />
                       </Anchor>
                     : <Text size="xs" c="dimmed">pending</Text>}
                 </Table.Td>
                 <Table.Td>
-                  <Anchor href={casePageUrl(c.public_slug)} target="_blank">{c.case_number}</Anchor>
+                  <Anchor href={casePageUrl(c.public_slug)} target="_blank" onClick={(e) => e.stopPropagation()}>
+                    {c.case_number}
+                  </Anchor>
                 </Table.Td>
                 <Table.Td>
                   <Text size="sm">{c.name}</Text>
@@ -103,13 +117,15 @@ export function CaseList({ admin = false }: { admin?: boolean }) {
                 {admin && <Table.Td>{c.partner_name ?? <Badge color="orange">none</Badge>}</Table.Td>}
                 <Table.Td>{c.score ?? '-'}</Table.Td>
                 <Table.Td>{c.inquiry_count}</Table.Td>
-                <Table.Td><Badge variant="light">{c.status}</Badge></Table.Td>
+                <Table.Td><Badge color={CASE_STATUS_COLOR[c.status] ?? 'gray'} variant="light">{c.status}</Badge></Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       )}
       {total > PAGE && <Pagination total={Math.ceil(total / PAGE)} value={page} onChange={setPage} />}
+      <CaseDrawer id={openCase} onClose={() => setOpenCase(null)} onChanged={load} onOpenInquiry={setOpenInquiry} />
+      <InquiryDrawer id={openInquiry} admin={admin} onClose={() => setOpenInquiry(null)} onChanged={load} />
     </Stack>
   );
 }
