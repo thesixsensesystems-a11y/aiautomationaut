@@ -471,6 +471,7 @@
     "import-records": { "verify_jwt": false },
     "case-qr": { "verify_jwt": false },
     "mock-provider": { "verify_jwt": false },
+    "send-email": { "verify_jwt": false },
     // Public: the provider signs its requests (HMAC), it has no Supabase key
     "finance-webhook": { "verify_jwt": false }
   },

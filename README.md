@@ -17,7 +17,7 @@ Pilot platform from the *AI automation pilot: 120-hour project plan*. It imports
 supabase/
   config.jsonc          local stack config
   migrations/           schema, RLS, storage, automation pattern, views
-  functions/            Edge Functions (import-records = AUT-01)
+  functions/            Edge Functions (import-records, case-qr, mock-provider, finance-webhook, send-email)
   seed.sql              placeholder regions, settings, scoring rules, consent texts
 scripts/
   generate-test-data.mjs  1,000 test records -> data/test-records.{csv,json}
@@ -172,7 +172,27 @@ Financing is a **simulation**: the Mock Provider answers with test rules, and th
 
 **Who sees it**: the customer only its own application and history; its partner and the admin all of that case. Another customer of the same unit or building, another partner and visitors see nothing.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal, proposal, settings and finance checks.
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal, proposal, settings, finance, reminder/dashboard and end-to-end checks.
+
+## Reminders, escalation and dashboard (Day 10, AUT-09, AUT-10)
+
+**AUT-09 (daily, pg_cron at 06:00 UTC = 08:00 in Israel)**: one run per day (the date is the event key), rules in the `reminders` setting:
+
+| When | What happens |
+|---|---|
+| A partner task is past its due date | One reminder email to the partner |
+| Still open `escalate_after_hours` (24) after the reminder | An admin task "Escalation: ..." (the plan keeps one reminder plus an admin task, no further levels). When the partner finishes the task, the escalation closes too |
+| The task's partner is inactive | Straight to the admin |
+| A proposal sent and unanswered for `proposal_reminder_days` (5) | One reminder email to the customer, with the case link |
+| Financing on "documents missing" for `documents_reminder_days` (3) | One reminder email to the customer, per submission |
+
+The admin can run it at once with **Run reminders now** on the dashboard; `enabled: false` turns it off.
+
+**Email (simulated)**: each email is one `EMAIL` run of the automation pattern, keyed per reminder, so nobody gets the same reminder twice and a failed send is retried. The run carries only the message id; the `send-email` Edge Function reads the message, marks it sent with a `SIM-` reference and reports back. Nothing leaves the platform: the admin reads every message in **Dashboard > Email outbox**, a partner or customer only its own. A real provider plugs in at `send()` in the function when the client picks one.
+
+**AUT-10 (dashboard)**: statement triggers on the business tables mark the summary as changed; a pg_cron job refreshes the summary (materialized) views within a minute, as one logged AUT-10 run per change (**Refresh now** does it at once). The admin dashboard (`get_dashboard`, admin only) shows counts from record to financing, financing by status and amount, tasks and reminders, per region, per partner, and the live health of every automation (runs, failed, dead, last run) with the scheduled jobs. Count tables, no charts (plan scope rule 4).
+
+**End-to-end test**: `npm run verify:e2e` takes one building through the whole workflow with the real accounts and APIs (import, scoring, case and QR, inquiry, two customers, proposals, documents, financing approved, reminders, escalation, dashboard) and checks that all ten automations ran and none failed.
 
 ## Pilot settings (30 Dec, from the client)
 
@@ -208,4 +228,5 @@ Checked by `npm run verify:settings` (24 checks).
 | 8 | Pricing and value engine, versioned proposals, documents and consents (AUT-06) | done with placeholder pricing; tested locally (59 checks); hosted setup in `deploy/README.md` step 12 |
 | 8+ | Client pilot settings (ILS pricing, scoring/partner/region/settings screens, import review list, several users per unit) | done; tested locally (all 8 suites); hosted setup in `deploy/README.md` step 13 |
 | 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | done; tested locally (40 checks); hosted setup in `deploy/README.md` step 14 |
-| 10 | Reminders, escalation, dashboard (AUT-09, AUT-10), end-to-end test | next |
+| 10 | Reminders, escalation, dashboard (AUT-09, AUT-10), end-to-end test | done; tested locally (36 reminder/dashboard checks, 23 end-to-end checks, all 11 suites pass); hosted setup in `deploy/README.md` step 15 |
+| 11 | Bug fixes, privacy and permission testing, performance check | next |

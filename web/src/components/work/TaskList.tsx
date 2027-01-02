@@ -17,6 +17,7 @@ interface TaskRow {
   due_at: string | null;
   status: string;
   overdue: boolean;
+  escalation_level: number;
   created_at: string;
 }
 
@@ -104,6 +105,8 @@ export function TaskList({ admin = false, compact = false, onOpenInquiry, onChan
                 <Table.Td>
                   {t.due_at ? <Text size="sm" c={t.overdue ? 'red' : undefined}>{new Date(t.due_at).toLocaleString()}</Text> : '–'}
                   {t.overdue && <Badge color="red" size="xs">overdue</Badge>}
+                  {t.status === 'open' && t.escalation_level === 1 && <Badge color="orange" size="xs" ml={4}>reminded</Badge>}
+                  {t.status === 'open' && t.escalation_level >= 2 && <Badge color="grape" size="xs" ml={4}>escalated</Badge>}
                 </Table.Td>
                 <Table.Td><Badge color={STATUS_COLOR[t.status] ?? 'gray'} variant="light">{t.status}</Badge></Table.Td>
                 <Table.Td>

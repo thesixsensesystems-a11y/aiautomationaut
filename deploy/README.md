@@ -137,6 +137,16 @@ Nothing to deploy outside the SQL Editor for this step: documents use the privat
 
 If an application stays on "Submitted", the provider was not reached: check the function names, and step 3 (`functions_base_url`, `service_role_key`).
 
+## 15. Turn on reminders, email and the dashboard (Day 10)
+
+1. Run [`13_reminders_dashboard.sql`](13_reminders_dashboard.sql) once in the SQL Editor (after `12`). It schedules two jobs: the reminders daily at 06:00 UTC and the dashboard refresh every minute.
+2. **Edge Functions → Deploy a new function → Via Editor**: name `send-email`, code [`supabase/functions/send-email/index.ts`](../supabase/functions/send-email/index.ts).
+3. Turn **Verify JWT** off for it; it checks for the secret key itself.
+4. Check as admin: **Dashboard** shows the counts. Click **Refresh now** ("Dashboard refreshed in … ms"), then **Run reminders now**: overdue partner tasks get a reminder, which appears under **Email outbox** as "sent" with a `SIM-` reference. Nothing is emailed for real.
+5. **Automations** tab: every automation with its runs of the last 7 days; "Dead" should be 0.
+
+If an email stays on "queued", `send-email` was not reached: check its name, step 3 of this section, and step 3 at the top (`functions_base_url`, `service_role_key`).
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

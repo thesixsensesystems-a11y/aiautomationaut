@@ -17,5 +17,5 @@ On 30 Dec the client set pilot values for most rows (see "Pilot settings" in the
 | Fields allowed on the public QR page | **Pilot (client, 30 Dec):** case ID, region and number of units only | `public_case_fields` row in `app_settings`; allowed values listed in its description |
 | Logo, colours, domain | Temporary design; QR codes point to `http://localhost:5173` | Admin > Settings: `branding` (name, logo URL, colour) and `public_site_url`, then Regenerate QR codes |
 | Client-owned accounts: Supabase, frontend hosting, email provider, DNS, code repository, AI API | Local only | Deploy and link (`npx supabase link`) |
-| Email provider (SMTP) for sign-up and notification emails | Pilot project: email confirmation turned off, no SMTP; notifications simulated (`email` setting) until a service is confirmed | Set SMTP in Authentication → Emails, then turn Confirm email back on |
+| Email provider (SMTP) for sign-up and notification emails | Pilot project: email confirmation turned off, no SMTP; reminders (AUT-09) simulated: stored in the Email outbox, not sent (`email` setting) until a service is confirmed | Set SMTP in Authentication → Emails, then turn Confirm email back on |
 | Approval to replace n8n with Supabase-native automation | Client (30 Dec): follow the technical lead's guidance; Supabase-native kept | Document in the handover |
