@@ -147,6 +147,12 @@ If an application stays on "Submitted", the provider was not reached: check the 
 
 If an email stays on "queued", `send-email` was not reached: check its name, step 3 of this section, and step 3 at the top (`functions_base_url`, `service_role_key`).
 
+## 16. Release candidate fixes (Day 11)
+
+1. Run [`14_release_candidate.sql`](14_release_candidate.sql) once in the SQL Editor (after `13`). No Edge Function changes.
+2. Vercel: the repository now has `web/vercel.json`, so links such as `/c/<slug>` (the QR codes) open the app instead of a 404. Redeploy the site from the latest commit.
+3. Check: Authentication → Users → delete a test customer who uploaded a document: it works now, and the customer's case disappears from Admin → Customers.
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

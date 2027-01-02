@@ -4,7 +4,7 @@ import { OPPORTUNITY_COLOR, OTHER_COLOR, OpportunityMap } from '../OpportunityMa
 import { OpportunityFilters } from './OpportunityFilters';
 import { RankedList } from './RankedList';
 import { DEFAULT_FILTERS, type Filters } from './types';
-import { MAX_ROWS, useOpportunities } from './useOpportunities';
+import { useOpportunities } from './useOpportunities';
 
 const Dot = ({ color }: { color: string }) => (
   <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: color, marginRight: 4 }} />
@@ -33,7 +33,7 @@ export function OpportunityExplorer({ showRegionFilter, regionRank = false, relo
         <>
           <Group justify="space-between">
             <Text size="sm">
-              {total > rows.length ? `Showing the top ${MAX_ROWS} of ${total} entities` : `${rows.length} entities`}
+              {total > rows.length ? `Showing the top ${rows.length} of ${total} entities` : `${rows.length} entities`}
               {' · '}{opportunities} opportunities
             </Text>
             <Text size="xs" c="dimmed">

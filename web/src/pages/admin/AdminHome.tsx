@@ -20,7 +20,7 @@ interface AutomationRow {
   failed: number; dead: number; last_run_at: string | null;
 }
 interface Dashboard {
-  refreshed_at: string | null; changed_since: string | null; metrics: Metrics;
+  refreshed_at: string | null; pending_changes: boolean; metrics: Metrics;
   regions: RegionRow[]; partners: PartnerRow[]; automations: AutomationRow[];
   jobs: { name: string; schedule: string; active: boolean }[];
 }
@@ -128,7 +128,7 @@ export function AdminHome() {
           <Title order={2}>Dashboard</Title>
           <Text size="sm" c="dimmed">
             Updated {fmt(data.refreshed_at)}
-            {data.changed_since && ' · newer changes are included within a minute'}
+            {data.pending_changes && ' · newer changes are included within a minute'}
           </Text>
         </div>
         <Group>

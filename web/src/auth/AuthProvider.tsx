@@ -39,8 +39,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from('profiles')
       .select('id, role, email, full_name')
       .eq('id', userId)
-      .single()
-      .then(({ data }) => {
+      .maybeSingle()
+      .then(async ({ data, error }) => {
+        if (!error && !data) {
+          // the account was deleted (or the database reset) while this browser
+          // kept its session: drop the session instead of looping between pages
+          await supabase.auth.signOut({ scope: 'local' });
+          return;
+        }
         setProfile((data as Profile) ?? null);
         setLoading(false);
       });

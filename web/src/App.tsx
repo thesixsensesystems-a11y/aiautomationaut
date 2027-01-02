@@ -1,4 +1,4 @@
-import { Center, Loader } from '@mantine/core';
+import { Button, Center, Loader, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
@@ -36,9 +36,21 @@ function RequireRole({ role, children }: { role: AppRole; children: ReactNode })
 }
 
 function Home() {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, signOut } = useAuth();
   if (loading) return <Center h="100vh"><Loader /></Center>;
-  if (!session || !profile) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to="/login" replace />;
+  if (!profile) {
+    // signed in, but the profile could not be loaded (e.g. no connection): no redirect loop
+    return (
+      <Center h="100vh">
+        <Stack align="center">
+          <Text>Your account could not be loaded. Try again in a moment.</Text>
+          <Button variant="default" onClick={() => window.location.reload()}>Try again</Button>
+          <Button variant="subtle" onClick={signOut}>Sign out</Button>
+        </Stack>
+      </Center>
+    );
+  }
   return <Navigate to={`/${profile.role}`} replace />;
 }
 

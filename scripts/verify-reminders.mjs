@@ -100,24 +100,43 @@ try {
     && (await err(visitor.rpc('run_reminders_now'))) !== null);
 
   // --- AUT-10: a change marks the summary, the job refreshes it -------------------------
-  await sql`update automation.dashboard_state set dirty_since = null`;
+  check('right after a refresh nothing is pending', dash0?.pending_changes === false, JSON.stringify(dash0?.pending_changes));
   const [bld] = await sql`
     insert into entities (external_ref, name, region_id, geom)
     values (${PREFIX + 'BLD'}, 'Reminder Building', ${r01.id},
             extensions.st_setsrid(extensions.st_makepoint(${r01.lng}, ${r01.lat}), 4326)) returning id`;
-  const [{ dirty_since: dirty }] = await sql`select dirty_since from automation.dashboard_state`;
-  check('a database trigger marks the dashboard as changed', !!dirty);
   const { data: stale } = await admin.rpc('get_dashboard');
+  check('a database trigger marks the dashboard as changed', stale?.pending_changes === true);
   check('until the refresh the summary still shows the old count', Number(stale.metrics.entities) === Number(dash0.metrics.entities));
   const [{ id: tickRun }] = await sql`select automation.dashboard_tick() as id`;
   const [tick] = await sql`select status, result from automation_runs where id = ${tickRun}`;
   const { data: dash1 } = await admin.rpc('get_dashboard');
-  const [{ dirty_since: after }] = await sql`select dirty_since from automation.dashboard_state`;
   check('the refresh job is one logged AUT-10 run', tick?.status === 'succeeded' && Number.isFinite(tick.result?.refresh_ms), JSON.stringify(tick));
   check('after it the summary includes the change and is no longer marked',
-    Number(dash1.metrics.entities) === Number(dash0.metrics.entities) + 1 && !after);
+    Number(dash1.metrics.entities) === Number(dash0.metrics.entities) + 1 && dash1.pending_changes === false);
+
+  // (other work may finish in the background, e.g. a sent email: then there is a real change)
+  const [{ n: num, s: done }] = await sql`select automation.dashboard_change_number() as n, refreshed_seq as s from automation.dashboard_state`;
   const [{ id: idle }] = await sql`select automation.dashboard_tick() as id`;
-  check('with nothing changed the job does nothing', idle === null);
+  check('with nothing changed the job does nothing', Number(num) > Number(done) || idle === null, `${num} > ${done}? run ${idle}`);
+  // a long transaction (like an import) must not make other writers wait for the marker
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const long = sql.begin(async (tx) => {
+    await tx`insert into tasks (title, assignee_role) values (${PREFIX + 'long transaction'}, 'admin')`;
+    await held;
+    throw new Error('rollback');
+  }).catch(() => {});
+  await sleep(300);
+  const t0 = performance.now();
+  const solo = postgres(SUPABASE_DB_URL, { max: 1, onnotice: () => {} });
+  const [other] = await solo`insert into tasks (title, assignee_role) values (${PREFIX + 'other writer'}, 'admin') returning id`;
+  const waited = performance.now() - t0;
+  await solo.end();
+  release();
+  await long;
+  taskIds.push(other.id);
+  check('a long transaction does not hold up other writers', waited < 1000, `${Math.round(waited)} ms`);
   const r01Row = dash1.regions.find((r) => r.code === 'R01');
   check('per region and per partner figures are included', r01Row?.entities >= 1 && dash1.partners.some((p) => p.id === r01.partner_id));
 

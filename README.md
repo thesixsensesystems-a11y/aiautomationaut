@@ -59,7 +59,7 @@ Roles live in `auth.users.app_metadata.role`. Only the service role can set it, 
 - **admin** sees and changes everything.
 - **partner** sees its own partner record; the entities, sub-units and opportunities in its region; and its own cases, inquiries, tasks and customer cases.
 - **customer** sees only its own customer cases and the proposals, documents, consents and finance applications under them. It cannot set an application status or change its own role.
-- **anonymous** has no table access. The public case page and the inquiry form go through three functions: `get_public_case` (only the fields in `public_case_fields`), `get_consent_text` and `submit_inquiry` (validated input, duplicate and rate limits).
+- **anonymous** has no table access. The public case page and the inquiry form go through three functions: `get_public_case` (only the fields in `public_case_fields`), `get_consent_text` and `submit_inquiry` (validated input, duplicate and rate limits: per email address and in total, `inquiry_limits`).
 
 ## Automation pattern
 
@@ -173,7 +173,7 @@ Financing is a **simulation**: the Mock Provider answers with test rules, and th
 
 **Who sees it**: the customer only its own application and history; its partner and the admin all of that case. Another customer of the same unit or building, another partner and visitors see nothing.
 
-The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal, proposal, settings, finance, reminder/dashboard and end-to-end checks.
+The verify scripts use `.env`, overridden by `.env.local` if that file exists. `npm run verify:all` runs the setup, import, scoring, case/inquiry, partner-portal, customer-portal, proposal, settings, finance, reminder/dashboard, privacy and end-to-end checks; `npm run verify:performance` is separate.
 
 ## Reminders, escalation and dashboard (Day 10, AUT-09, AUT-10)
 
@@ -194,6 +194,38 @@ The admin can run it at once with **Run reminders now** on the dashboard; `enabl
 **AUT-10 (dashboard)**: statement triggers on the business tables mark the summary as changed; a pg_cron job refreshes the summary (materialized) views within a minute, as one logged AUT-10 run per change (**Refresh now** does it at once). The admin dashboard (`get_dashboard`, admin only) shows counts from record to financing, financing by status and amount, tasks and reminders, per region, per partner, and the live health of every automation (runs, failed, dead, last run) with the scheduled jobs. Count tables, no charts (plan scope rule 4).
 
 **End-to-end test**: `npm run verify:e2e` takes one building through the whole workflow with the real accounts and APIs (import, scoring, case and QR, inquiry, two customers, proposals, documents, financing approved, reminders, escalation, dashboard) and checks that all ten automations ran and none failed.
+
+## Release candidate checks (Day 11)
+
+**Permissions and privacy** (`npm run verify:privacy`, 253 checks): two customers in one building, their partner, another partner, a visitor and the admin. Every role reads every table and view through the API and gets exactly the rows the access model allows; every role tries the writes it must not make (set its own role, approve its own financing, move its case to another partner, change its region, write proposals, emails or history, touch another customer's documents), opens or uploads files it must not, and calls every admin-only function. Also checked: the public QR page leaks nothing; the inquiry form's rate limits; deleting an account deletes that person's data.
+
+**Performance** (`npm run verify:performance`, pilot volume; `-- --scale 10` for 10,000 records), on the local stack:
+
+| Step | Pilot (1,000 records) |
+|---|---|
+| Import (AUT-01) incl. scoring (AUT-02) and 403 digital cases (AUT-03) | 0.5–0.7 s |
+| Upload to the last QR code (AUT-03-QR) | 3–4 s |
+| Dashboard refresh (AUT-10) | about 20 ms |
+| Every page call, admin and partner | under 0.25 s (map with all points 0.12 s, partner summary 0.21 s) |
+
+At 10,000 records: import 2.4 s, 4,030 QR codes in 9 runs within 21 s, no failed run; page calls 0.5–2 s (opportunity list and partner summary are the slowest). Enough headroom for the pilot; beyond that, paging the opportunity list on the server is the first thing to change.
+
+**Fixed** (migration `20270103100000_release_candidate.sql` and the frontend):
+
+| Found | Fix |
+|---|---|
+| A user who had uploaded a document could not be deleted ("Database error deleting user"), so a customer's data could not be removed on request | Every link to a user now has a delete rule: the person's cases, applications, documents, consents and emails go with the account; records they made for others keep an empty author |
+| The dashboard's change marker (Day 10) made every write wait behind a long transaction such as an import | A deferred trigger takes a number from a sequence at commit; nothing waits |
+| Above a few thousand cases one QR run hit the Edge Function time limit and was retried forever ("Regenerate QR codes" too) | QR codes are requested in runs of 500 cases |
+| A document row could be registered without a file, or with a path in another case's folder (e.g. to tick off a required document) | The file must exist, in the case's own folder |
+| The inquiry form had a per-email limit only | Also a total limit per hour (`inquiry_limits` setting, default 300) |
+| anon and authenticated held TRUNCATE, TRIGGER and REFERENCES on tables (not usable through the API) | Revoked; trigger functions cannot be called |
+| 21 foreign keys without an index | Indexed |
+| Deep links (QR codes open `/c/<slug>`) return 404 on Vercel | `web/vercel.json` sends every path to the app |
+| A browser still signed in as a deleted account (or after a database reset) showed a blank page: an endless redirect between Home and Login | The app signs out when the account no longer exists; Home shows a message instead of redirecting |
+| Above 1,000 entities the opportunity list and map silently showed only the first 1,000 (the API's row limit) while saying "top 2000" | Loaded in pages of 1,000, up to 2,000, and the count says what is shown |
+
+Known limits, not fixed in the pilot: deleting a user leaves that person's uploaded files in Storage (delete the folder `documents/<customer case id>` in the Storage browser); there is no password change or reset screen (the admin sets a password in the SQL Editor, or email recovery once SMTP is set up).
 
 ## Pilot settings (30 Dec, from the client)
 
@@ -230,4 +262,5 @@ Checked by `npm run verify:settings` (24 checks).
 | 8+ | Client pilot settings (ILS pricing, scoring/partner/region/settings screens, import review list, several users per unit) | done; tested locally (all 8 suites); hosted setup in `deploy/README.md` step 13 |
 | 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | done; tested locally (40 checks); hosted setup in `deploy/README.md` step 14 |
 | 10 | Reminders, escalation, dashboard (AUT-09, AUT-10), end-to-end test | done; tested locally (36 reminder/dashboard checks, 23 end-to-end checks, all 11 suites pass); hosted setup in `deploy/README.md` step 15 |
-| 11 | Bug fixes, privacy and permission testing, performance check | next |
+| 11 | Bug fixes, privacy and permission testing, performance check | done; 253 privacy and permission checks, performance at pilot and 10x volume, 10 fixes; all 12 suites pass; hosted setup in `deploy/README.md` step 16 |
+| 12 | Production deployment and handover | next |
