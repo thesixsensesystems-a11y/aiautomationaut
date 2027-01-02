@@ -153,6 +153,10 @@ If an email stays on "queued", `send-email` was not reached: check its name, ste
 2. Vercel: the repository now has `web/vercel.json`, so links such as `/c/<slug>` (the QR codes) open the app instead of a 404. Redeploy the site from the latest commit.
 3. Check: Authentication → Users → delete a test customer who uploaded a document: it works now, and the customer's case disappears from Admin → Customers.
 
+## 17. Handover (Day 12)
+
+No database or function changes. Redeploy Vercel from the latest commit for the plain-text Settings fields. The handover checklist (owners, passwords, keys, backups) is in [`docs/handover.md`](../docs/handover.md).
+
 ## Later schema changes
 
 Each new migration gets the same treatment: I build the SQL, and you paste it into the SQL Editor. If you later want this automatic, the Supabase **GitHub integration** (Project Settings → Integrations) can apply the migrations from the repository on every push, without involving your PC. The migration history recorded by step 1 keeps it from re-running these migrations.

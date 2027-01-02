@@ -227,6 +227,12 @@ At 10,000 records: import 2.4 s, 4,030 QR codes in 9 runs within 21 s, no failed
 
 Known limits, not fixed in the pilot: deleting a user leaves that person's uploaded files in Storage (delete the folder `documents/<customer case id>` in the Storage browser); there is no password change or reset screen (the admin sets a password in the SQL Editor, or email recovery once SMTP is set up).
 
+## Handover (Day 12)
+
+- [docs/handover.md](docs/handover.md): accounts and secrets, database structure and permissions, automations (instead of n8n), APIs and the Mock Provider webhook contract, testing report, known issues and deferred features, monthly costs, backup, recovery and maintenance.
+- [docs/demo-script.md](docs/demo-script.md): the Day 12 demo on the live site, step by step, following the plan's demo list.
+- Settings: text settings such as `public_site_url` are now plain fields (no JSON quotes); the site address is checked and a trailing slash removed.
+
 ## Pilot settings (30 Dec, from the client)
 
 Every value below is a setting the admin can change; none is a final business rule.
@@ -263,4 +269,4 @@ Checked by `npm run verify:settings` (24 checks).
 | 9 | Finance gateway and Mock Provider (AUT-07, AUT-08) | done; tested locally (40 checks); hosted setup in `deploy/README.md` step 14 |
 | 10 | Reminders, escalation, dashboard (AUT-09, AUT-10), end-to-end test | done; tested locally (36 reminder/dashboard checks, 23 end-to-end checks, all 11 suites pass); hosted setup in `deploy/README.md` step 15 |
 | 11 | Bug fixes, privacy and permission testing, performance check | done; 253 privacy and permission checks, performance at pilot and 10x volume, 10 fixes; all 12 suites pass; hosted setup in `deploy/README.md` step 16 |
-| 12 | Production deployment and handover | next |
+| 12 | Production deployment and handover | deployed on the client's Supabase and Vercel (QR codes on the Vercel address); handover document and demo script in `docs/`; demo pending |
