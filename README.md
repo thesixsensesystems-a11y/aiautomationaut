@@ -1,5 +1,5 @@
 # AI automation pilot
-version 1.0.3
+version 1.0.4
 
 Pilot platform from the *AI automation pilot: 120-hour project plan*. It imports and scores opportunity data, generates digital cases with a QR page, runs a network of 30 partners, gives each customer a private portal with proposals, and submits financing applications to a simulated provider.
 
